@@ -1,5 +1,4 @@
 .work/
-results/
 __pycache__/
 /microbenchmarks/stream
 /microbenchmarks/mixed
