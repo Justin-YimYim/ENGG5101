@@ -1,0 +1,25 @@
+gem5 Simulator System.  https://www.gem5.org
+gem5 is copyrighted software; use the --copyright option for details.
+
+gem5 version DEVELOP-FOR-27.0
+gem5 compiled Dec  5 2026 17:42:04
+gem5 started Dec  6 2026 12:55:53
+gem5 executing on DESKTOP-3UNQS4K, pid 30087
+command line: /home/justinyim/ENGG5101/.work/gem5/build/X86/gem5.opt --outdir=/home/justinyim/ENGG5101/results/roi-20261206T045518Z-29936/phase-lru /home/justinyim/ENGG5101/run_gem5.py --benchmark phase --policy lru --binary /home/justinyim/ENGG5101/.work/bin-roi/phase
+
+info: Standard input is not a terminal, disabling listeners.
+benchmark=phase policy=lru disable_stream=False
+command: /home/justinyim/ENGG5101/.work/bin-roi/phase
+Global frequency set at 1000000000000 ticks per second
+warn: No dot file generated. Please install pydot to generate the dot file and pdf.
+src/mem/dram_interface.cc:691: warn: DRAM device capacity (8192 Mbytes) does not match the address range assigned (512 Mbytes)
+src/base/statistics.hh:279: warn: One of the stats is a legacy stat. Legacy stat is a stat that does not belong to any statistics::Group. Legacy stat is deprecated.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:32] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:8] into equal-sized buckets. Rounding up.
+src/base/remote_gdb.cc:455: warn: Sockets disabled, not accepting gdb connections
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/syscall_emul.hh:1124: warn: readlink() called on '/proc/self/exe' may yield unexpected results in various settings.
+      Returning '/home/justinyim/ENGG5101/.work/bin-roi/phase'
+src/sim/syscall_emul.cc:86: warn: ignoring syscall mprotect(...)
+phase stream_KiB=4096 hot_KiB=128 reuse_passes=8 checksum=17313873920 expected=17313873920
+Exiting at tick 7133507500: exiting with last active thread context (code=0)

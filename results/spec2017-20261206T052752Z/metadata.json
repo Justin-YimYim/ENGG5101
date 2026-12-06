@@ -1,0 +1,57 @@
+{
+  "run_id": "spec2017-20261206T052752Z",
+  "mem_size": "2GiB",
+  "seed": 1,
+  "policies": [
+    "lru",
+    "bip",
+    "srrip",
+    "ship-pc",
+    "lru-stream",
+    "srrip-stream"
+  ],
+  "benchmarks": [
+    {
+      "name": "519.lbm_r",
+      "input_set": "test",
+      "args": [
+        "20",
+        "reference.dat",
+        "0",
+        "1",
+        "100_100_130_cf_a.of"
+      ],
+      "fast_forward": 100000000,
+      "warmup_insts": 5000000,
+      "max_insts": 20000000,
+      "binary_sha256": "db73e99df6b86ff61006541de1f504acfce9da3853650da86e0860acb0a89b54"
+    },
+    {
+      "name": "557.xz_r",
+      "input_set": "test",
+      "args": [
+        "cpu2006docs.tar.xz",
+        "4",
+        "055ce243071129412e9dd0b3b69a21654033a9b723d874b2015c774fac1553d9713be561ca86f74e4f16f22e664fc17a79f30caa5ad2c04fbc447549c2810fae",
+        "1548636",
+        "1555348",
+        "0"
+      ],
+      "fast_forward": 150000000,
+      "warmup_insts": 5000000,
+      "max_insts": 20000000,
+      "binary_sha256": "675315e3a4e3f7cfbbb1d9adfa8d1fa034486f24163fd0633def21f4d34e468c"
+    },
+    {
+      "name": "505.mcf_r",
+      "input_set": "test",
+      "args": [
+        "inp.in"
+      ],
+      "fast_forward": 500000000,
+      "warmup_insts": 5000000,
+      "max_insts": 20000000,
+      "binary_sha256": "14b3bcb96969d25f73a34f0a2cae11f6a4c469cfdc97c04b88d18d419b6b4071"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+gem5 Simulator System.  https://www.gem5.org
+gem5 is copyrighted software; use the --copyright option for details.
+
+gem5 version DEVELOP-FOR-27.0
+gem5 compiled Dec  5 2026 17:42:04
+gem5 started Dec  6 2026 13:32:44
+gem5 executing on DESKTOP-3UNQS4K, pid 33153
+command line: /home/justinyim/ENGG5101/.work/gem5/build/X86/gem5.opt --outdir=/home/justinyim/ENGG5101/results/spec2017-20261206T052752Z/505.mcf_r-lru /home/justinyim/ENGG5101/run_gem5.py --benchmark 505.mcf_r --policy lru --binary /home/justinyim/ENGG5101/.work/spec2017/bin/505.mcf_r --cwd /home/justinyim/ENGG5101/.work/spec2017/run_cwds/20261206T052752Z-505.mcf_r-lru --mem-size 2GiB --seed 1 --fast-forward 500000000 --warmup-insts 5000000 --max-insts 20000000 --args inp.in
+
+info: Standard input is not a terminal, disabling listeners.
+benchmark=505.mcf_r policy=lru disable_stream=False mem_size=2GiB seed=1 ff=500000000 warmup=5000000 max_insts=20000000
+command: /home/justinyim/ENGG5101/.work/spec2017/bin/505.mcf_r inp.in
+Global frequency set at 1000000000000 ticks per second
+warn: No dot file generated. Please install pydot to generate the dot file and pdf.
+src/mem/dram_interface.cc:691: warn: DRAM device capacity (8192 Mbytes) does not match the address range assigned (2048 Mbytes)
+src/base/statistics.hh:279: warn: One of the stats is a legacy stat. Legacy stat is a stat that does not belong to any statistics::Group. Legacy stat is deprecated.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:32] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:8] into equal-sized buckets. Rounding up.
+src/base/remote_gdb.cc:455: warn: Sockets disabled, not accepting gdb connections
+[Phase 1] Fast-forwarding 500000000 insts on AtomicSimpleCPU...
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/syscall_emul.hh:1124: warn: readlink() called on '/proc/self/exe' may yield unexpected results in various settings.
+      Returning '/home/justinyim/ENGG5101/.work/spec2017/bin/505.mcf_r'
+src/sim/syscall_emul.cc:86: warn: ignoring syscall mprotect(...)
+
+MCF SPEC CPU version 1.11
+Copyright (c) 1998-2000 Zuse Institut Berlin (ZIB)
+Copyright (c) 2000-2002 Andreas Loebel & ZIB
+Copyright (c) 2003-2005 Andreas Loebel
+Copyright (c) 2006-2010 Dres. Loebel, Borndoerfer & Weider GbR (LBW)
+
+nodes                      : 5985
+active arcs                : 102404
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+[Phase 1] Stopped at tick 451201939500: a thread reached the max instruction count (code=0)
+src/sim/power_state.cc:105: warn: PowerState: Already in the requested power state, request ignored
+switching cpus
+[Switch] Switched to X86O3CPU at tick 451201940000
+[Phase 2] Warming up 5000000 insts on X86O3CPU...
+[Phase 2] Stopped at tick 456757793500: warmup complete (code=0)
+[ROI] Reset stats after warmup at tick 456757793500
+[Phase 3] Simulating 20000000 detailed insts on X86O3CPU...
+Exiting at tick 479691404500: roi inst limit reached (code=0)

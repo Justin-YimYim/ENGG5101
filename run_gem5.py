@@ -1,12 +1,14 @@
-"""單核心 gem5 SE：比較三個 microbenchmark 的四種 LLC 替換策略。
+"""單核心 gem5 SE：比較 microbenchmark 與 SPEC 等應用在多種 LLC 替換策略下的表現。
 
-需先編譯現有 benchmark 為 Linux x86 ELF；本設定不會自動編譯。
+支援策略：lru, bip, srrip, ship-pc, lru-stream, srrip-stream。
+支援模式：
+  1. Whole-program 或內建 GEM5_ROI（預設：--fast-forward 0 --warmup-insts 0 --max-insts 0）。
+  2. Fast-forward (X86AtomicSimpleCPU) + Warmup (X86O3CPU) + 固定指令數 ROI 視窗，
+     適用於 SPEC CPU2017 等大型應用程式。
+
 WSL 範例（--outdir 是 gem5 全域選項，必須放在設定檔之前）：
-  ~/gem5/build/X86/gem5.opt --outdir=m5out/mixed-srrip-stream \
-    /path/Project/run_gem5.py --benchmark mixed --policy srrip-stream \
-    --args 128 4096 512 1
-預設統計涵蓋整個程式（包括初始化）；若編譯時啟用 GEM5_ROI，
-請從 stats.txt 選取 ROI 結束時的 dump，而非最後的自動 dump。
+  .work/gem5/build/X86/gem5.opt --outdir=m5out/mixed-srrip-stream \
+    run_gem5.py --benchmark mixed --policy srrip-stream --binary .work/bin-roi/mixed
 """
 
 import argparse
@@ -15,9 +17,9 @@ import shlex
 
 import m5
 from m5.objects import (
-    AddrRange, Cache, DDR3_1600_8x8, L2XBar, LRURP, MemCtrl,
-    Process, Root, RRIPRP, SEWorkload, SrcClockDomain, System,
-    SystemXBar, VoltageDomain, X86O3CPU,
+    AddrRange, BIPRP, Cache, DDR3_1600_8x8, L2XBar, LRURP, MemCtrl,
+    Process, Root, RRIPRP, SEWorkload, SHiPPCRP, SrcClockDomain, System,
+    SystemXBar, VoltageDomain, X86AtomicSimpleCPU, X86O3CPU,
 )
 from m5.params import NULL
 
@@ -29,16 +31,39 @@ def positive_ticks(value):
     return ticks
 
 
+def non_negative_int(value):
+    n = int(value)
+    if n < 0:
+        raise argparse.ArgumentTypeError("value must be >= 0")
+    return n
+
+
+ALL_POLICIES = ("lru", "bip", "srrip", "ship-pc", "lru-stream", "srrip-stream")
+
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--benchmark", required=True, choices=("stream", "mixed", "phase"))
-parser.add_argument("--policy", default="srrip",
-                    choices=("lru", "srrip", "lru-stream", "srrip-stream"))
+parser.add_argument("--benchmark", required=True,
+                    help="workload label (e.g. stream, mixed, phase, 519.lbm_r)")
+parser.add_argument("--policy", default="srrip", choices=ALL_POLICIES)
 parser.add_argument("--binary", type=Path, help="override the compiled benchmark path")
 parser.add_argument("--args", nargs="*", default=[], help="arguments passed to the workload")
+parser.add_argument("--cwd", type=Path, help="working directory for the simulated process")
+parser.add_argument("--stdin", type=Path, help="redirect file to simulated process stdin")
+parser.add_argument("--stdout", type=Path, help="redirect simulated process stdout to file")
+parser.add_argument("--mem-size", default="512MiB",
+                    help="DRAM address range (default: 512MiB; use 2GiB+ for SPEC2017)")
+parser.add_argument("--seed", type=int, default=None,
+                    help="explicit global RNG seed (gem5 default is 5489 if omitted)")
+parser.add_argument("--fast-forward", type=non_negative_int, default=0,
+                    help="instructions to fast-forward with X86AtomicSimpleCPU before switching to O3")
+parser.add_argument("--warmup-insts", type=non_negative_int, default=0,
+                    help="O3 instructions to warm up caches/predictors before resetting stats")
+parser.add_argument("--max-insts", type=non_negative_int, default=0,
+                    help="detailed O3 instructions to simulate in ROI (0 = run to completion)")
 parser.add_argument("--disable-stream", action="store_true",
                     help="disable stream insertion for an augmented policy")
 parser.add_argument("--max-ticks", type=positive_ticks, default=m5.MaxTick)
 args = parser.parse_args()
+
 if args.disable_stream and not args.policy.endswith("-stream"):
     parser.error("--disable-stream requires lru-stream or srrip-stream")
 
@@ -49,8 +74,12 @@ if not binary.is_file():
 
 if args.policy == "lru":
     llc_policy = LRURP()
+elif args.policy == "bip":
+    llc_policy = BIPRP()
 elif args.policy == "srrip":
     llc_policy = RRIPRP(num_bits=2, hit_priority=True)
+elif args.policy == "ship-pc":
+    llc_policy = SHiPPCRP()
 else:
     # Import only the selected registered SimObject; baselines need no custom build.
     try:
@@ -62,19 +91,21 @@ else:
             policy_class = StreamSRRIPRP
     except ImportError as error:
         parser.error(
-            f"{args.policy} is unavailable: register Project/stream-policies/"
+            f"{args.policy} is unavailable: register stream-policies/"
             "StreamPolicies.py and its C++ sources in gem5's build, rebuild "
             f"build/X86/gem5.opt, then retry ({error})"
         )
     llc_policy = policy_class(stream_block_bytes=64,
                               stream_enabled=not args.disable_stream)
 
+use_ff = args.fast_forward > 0
+
 system = System()
 system.clk_domain = SrcClockDomain(clock="2GHz", voltage_domain=VoltageDomain())
-system.mem_mode = "timing"
-system.mem_ranges = [AddrRange("512MiB")]
+system.mem_mode = "atomic" if use_ff else "timing"
+system.mem_ranges = [AddrRange(args.mem_size)]
 system.cache_line_size = 64
-system.cpu = X86O3CPU()
+system.cpu = X86AtomicSimpleCPU(cpu_id=0) if use_ff else X86O3CPU(cpu_id=0)
 system.l2bus = L2XBar()
 system.membus = SystemXBar()
 
@@ -115,14 +146,88 @@ system.workload = SEWorkload.init_compatible(str(binary))
 process = Process()
 process.executable = str(binary)
 process.cmd = [str(binary), *args.args]
+if args.cwd is not None:
+    cwd = args.cwd.expanduser().resolve()
+    if not cwd.is_dir():
+        parser.error(f"working directory not found: {cwd}")
+    process.cwd = str(cwd)
+if args.stdin is not None:
+    stdin_path = args.stdin.expanduser().resolve()
+    if not stdin_path.is_file():
+        parser.error(f"stdin file not found: {stdin_path}")
+    process.input = str(stdin_path)
+if args.stdout is not None:
+    process.output = str(args.stdout.expanduser().resolve())
+
 system.cpu.workload = process
 system.cpu.createThreads()
+
+if use_ff:
+    system.cpu.max_insts_any_thread = args.fast_forward
+    system.switch_cpu = X86O3CPU(switched_out=True, cpu_id=0)
+    system.switch_cpu.workload = process
+    system.switch_cpu.clk_domain = system.clk_domain
+    system.switch_cpu.createThreads()
+
 root = Root(full_system=False, system=system)
 
-print(f"benchmark={args.benchmark} policy={args.policy} "
-      f"disable_stream={args.disable_stream}", flush=True)
+print(
+    f"benchmark={args.benchmark} policy={args.policy} "
+    f"disable_stream={args.disable_stream} mem_size={args.mem_size} "
+    f"seed={args.seed if args.seed is not None else 'default(5489)'} "
+    f"ff={args.fast_forward} warmup={args.warmup_insts} max_insts={args.max_insts}",
+    flush=True,
+)
 print(f"command: {shlex.join(process.cmd)}", flush=True)
+
 m5.instantiate()
+if args.seed is not None:
+    m5.core.seedRandom(args.seed)
+
+active_cpu = system.cpu
+
+if use_ff:
+    print(f"[Phase 1] Fast-forwarding {args.fast_forward} insts on AtomicSimpleCPU...", flush=True)
+    exit_event = m5.simulate()
+    cause = exit_event.getCause()
+    code = exit_event.getCode()
+    print(f"[Phase 1] Stopped at tick {m5.curTick()}: {cause} (code={code})", flush=True)
+    if cause == "exiting with last active thread context":
+        print("Workload exited during fast-forward.", flush=True)
+        raise SystemExit(code)
+    m5.switchCpus(system, [(system.cpu, system.switch_cpu)])
+    active_cpu = system.switch_cpu
+    print(f"[Switch] Switched to X86O3CPU at tick {m5.curTick()}", flush=True)
+
+if args.warmup_insts > 0:
+    print(f"[Phase 2] Warming up {args.warmup_insts} insts on X86O3CPU...", flush=True)
+    active_cpu.scheduleInstStop(0, args.warmup_insts, "warmup complete")
+    exit_event = m5.simulate()
+    cause = exit_event.getCause()
+    code = exit_event.getCode()
+    print(f"[Phase 2] Stopped at tick {m5.curTick()}: {cause} (code={code})", flush=True)
+    if cause == "exiting with last active thread context":
+        print("Workload exited during warmup.", flush=True)
+        raise SystemExit(code)
+    m5.stats.reset()
+    print(f"[ROI] Reset stats after warmup at tick {m5.curTick()}", flush=True)
+elif use_ff:
+    m5.stats.reset()
+    print(f"[ROI] Reset stats after fast-forward at tick {m5.curTick()}", flush=True)
+
+if args.max_insts > 0:
+    print(f"[Phase 3] Simulating {args.max_insts} detailed insts on X86O3CPU...", flush=True)
+    active_cpu.scheduleInstStop(0, args.max_insts, "roi inst limit reached")
+    exit_event = m5.simulate(args.max_ticks)
+    cause = exit_event.getCause()
+    code = exit_event.getCode()
+    m5.stats.dump()
+    print(f"Exiting at tick {m5.curTick()}: {cause} (code={code})", flush=True)
+    if cause in ("roi inst limit reached", "exiting with last active thread context"):
+        raise SystemExit(code)
+    print("INCOMPLETE: simulation stopped unexpectedly before ROI limit", flush=True)
+    raise SystemExit(code or 1)
+
 exit_event = m5.simulate(args.max_ticks)
 cause = exit_event.getCause()
 code = exit_event.getCode()
