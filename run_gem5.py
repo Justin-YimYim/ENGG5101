@@ -59,6 +59,12 @@ parser.add_argument("--warmup-insts", type=non_negative_int, default=0,
                     help="O3 instructions to warm up caches/predictors before resetting stats")
 parser.add_argument("--max-insts", type=non_negative_int, default=0,
                     help="detailed O3 instructions to simulate in ROI (0 = run to completion)")
+parser.add_argument("--llc-size", default="256KiB",
+                    help="unified LLC capacity (default: 256KiB)")
+parser.add_argument("--stream-entries", type=int, default=256,
+                    help="detector table entries for *-stream policies (default: 256)")
+parser.add_argument("--stream-confidence", type=int, default=2,
+                    help="stream confidence threshold in 1..3 (default: 2)")
 parser.add_argument("--disable-stream", action="store_true",
                     help="disable stream insertion for an augmented policy")
 parser.add_argument("--max-ticks", type=positive_ticks, default=m5.MaxTick)
@@ -96,6 +102,8 @@ else:
             f"build/X86/gem5.opt, then retry ({error})"
         )
     llc_policy = policy_class(stream_block_bytes=64,
+                              stream_entries=args.stream_entries,
+                              stream_confidence=args.stream_confidence,
                               stream_enabled=not args.disable_stream)
 
 use_ff = args.fast_forward > 0
@@ -119,7 +127,7 @@ system.cpu.dcache = Cache(
     mshrs=4, tgts_per_mshr=20, replacement_policy=LRURP(), prefetcher=NULL,
 )
 system.llc = Cache(
-    size="256KiB", assoc=8, tag_latency=20, data_latency=20, response_latency=20,
+    size=args.llc_size, assoc=8, tag_latency=20, data_latency=20, response_latency=20,
     mshrs=16, tgts_per_mshr=20, replacement_policy=llc_policy, prefetcher=NULL,
 )
 system.cpu.icache_port = system.cpu.icache.cpu_side
