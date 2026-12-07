@@ -52,6 +52,31 @@
       "warmup_insts": 5000000,
       "max_insts": 20000000,
       "binary_sha256": "14b3bcb96969d25f73a34f0a2cae11f6a4c469cfdc97c04b88d18d419b6b4071"
+    },
+    {
+      "name": "520.omnetpp_r",
+      "input_set": "test",
+      "args": [
+        "-c",
+        "General",
+        "-r",
+        "0"
+      ],
+      "fast_forward": 150000000,
+      "warmup_insts": 5000000,
+      "max_insts": 20000000,
+      "binary_sha256": "cd98c04a39a495e02300c534e8a17e2cc7c18591c2e6e53bda292cdbec75cf28"
+    },
+    {
+      "name": "531.deepsjeng_r",
+      "input_set": "test",
+      "args": [
+        "test.txt"
+      ],
+      "fast_forward": 150000000,
+      "warmup_insts": 5000000,
+      "max_insts": 20000000,
+      "binary_sha256": "18ba44f4e14d899f031a2fbb4f6e53dfdcc18eaaacfd8acac2ff61a3eef51638"
     }
   ]
 }

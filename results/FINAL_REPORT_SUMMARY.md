@@ -1,13 +1,17 @@
 # ENGG5101 Final Experimental Results & Report Summary
 
-This report consolidates all verified gem5 experiments for **Stream-Guided Cache Insertion** across **3 Pure-ROI Microbenchmarks** (`stream`, `mixed`, `phase`) and **3 SPEC CPU2017 Benchmarks** (`519.lbm_r`, `505.mcf_r`, `557.xz_r`) over **6 LLC replacement policies** (`lru`, `bip`, `srrip`, `ship-pc`, `lru-stream`, `srrip-stream`), plus disabled equivalence controls, deterministic reproducibility checks, BIP multi-seed checks, and sensitivity sweeps.
+This report consolidates all verified gem5 experiments for **Augmenting SRRIP with Lightweight Hardware-Inferred Stream Information** across:
+- **3 Core Pure-ROI Microbenchmarks** (`stream`, `mixed`, `phase`) + **1 Controlled Regression Microbenchmark** (`cyclic` 192 KiB reusable scan near 256 KiB LLC capacity)
+- **5 SPEC CPU2017 C/C++ Benchmarks** (`519.lbm_r`, `505.mcf_r`, `557.xz_r`, `520.omnetpp_r`, `531.deepsjeng_r`)
+- **6 LLC Replacement Policies** (`lru`, `bip`, `srrip`, `ship-pc`, `lru-stream`, `srrip-stream`)
+- **Verification & Sensitivity Sweeps**: 6 disabled equivalence controls, deterministic re-run, BIP 3-seed variance, `mixed` chunk-size sweep (64–1024 KiB), `mixed` LLC-capacity sweep (128–512 KiB), and `557.xz_r` table-size sweep (256 vs 1024 entries).
 
-All tables and figures can be regenerated directly from raw `stats.txt` files via:
+Regenerate all tables and figures directly from raw `stats.txt` files:
 ```bash
 python3 scripts/analyze_and_plot.py
 ```
 
-## 1. Main 6-Workload × 6-Policy Results
+## 1. Main 8-Workload × 6-Policy Results (3 Core Microbenchmarks + 5 SPEC CPU2017)
 
 ![Speedup](figures/fig1_speedup.png)
 
@@ -49,11 +53,23 @@ python3 scripts/analyze_and_plot.py
 | `557.xz_r` | `ship-pc` | 8,180,702,500 | - | 1.0006x | 1.2224 | 12,939 | 23,771 | 0.65 | 35.25% | 0.79 / 0.55 |
 | `557.xz_r` | `lru-stream` | 8,180,576,000 | **1.0005x** | 1.0006x | 1.2224 | 12,893 | 23,826 | 0.64 | 35.11% | 0.79 / 0.55 |
 | `557.xz_r` | `srrip-stream` | 8,179,820,500 | **1.0007x** | 1.0007x | 1.2225 | 12,898 | 23,766 | 0.64 | 35.18% | 0.79 / 0.55 |
+| `520.omnetpp_r` | `lru` | 10,877,171,000 | - | 0.9977x | 0.9194 | 25,591 | 447,721 | 1.28 | 5.41% | 1.56 / 0.66 |
+| `520.omnetpp_r` | `bip` | 10,893,959,000 | - | 0.9961x | 0.9179 | 26,072 | 447,914 | 1.30 | 5.50% | 1.59 / 0.67 |
+| `520.omnetpp_r` | `srrip` | 10,851,753,500 | - | 1.0000x | 0.9215 | 25,053 | 448,030 | 1.25 | 5.30% | 1.53 / 0.66 |
+| `520.omnetpp_r` | `ship-pc` | 10,881,642,000 | - | 0.9973x | 0.9190 | 25,035 | 451,080 | 1.25 | 5.26% | 1.53 / 0.68 |
+| `520.omnetpp_r` | `lru-stream` | 10,919,732,500 | **0.9961x** | 0.9938x | 0.9158 | 26,269 | 445,883 | 1.31 | 5.56% | 1.60 / 0.68 |
+| `520.omnetpp_r` | `srrip-stream` | 10,879,589,500 | **0.9974x** | 0.9974x | 0.9192 | 25,380 | 446,483 | 1.27 | 5.38% | 1.55 / 0.68 |
+| `531.deepsjeng_r` | `lru` | 64,074,456,000 | - | 0.9879x | 0.1561 | 715,613 | 31,495 | 35.78 | 95.78% | 43.68 / 43.63 |
+| `531.deepsjeng_r` | `bip` | 63,603,863,000 | - | 0.9952x | 0.1572 | 717,955 | 29,322 | 35.90 | 96.08% | 43.82 / 43.67 |
+| `531.deepsjeng_r` | `srrip` | 63,301,217,500 | - | 1.0000x | 0.1580 | 715,907 | 31,193 | 35.80 | 95.82% | 43.70 / 43.62 |
+| `531.deepsjeng_r` | `ship-pc` | 63,594,782,000 | - | 0.9954x | 0.1572 | 716,926 | 30,142 | 35.85 | 95.97% | 43.76 / 43.65 |
+| `531.deepsjeng_r` | `lru-stream` | 63,534,123,500 | **1.0085x** | 0.9963x | 0.1574 | 715,613 | 31,492 | 35.78 | 95.78% | 43.68 / 43.66 |
+| `531.deepsjeng_r` | `srrip-stream` | 63,541,354,500 | **0.9962x** | 0.9962x | 0.1574 | 715,703 | 31,396 | 35.79 | 95.80% | 43.68 / 43.66 |
 
 ### Geometric Mean Speedups (Equal-Weight Across Workloads)
-- **Microbenchmarks (3 pure-ROI)**: `lru-stream` vs `lru` = **1.0860x**, `srrip-stream` vs `srrip` = **1.0860x**
-- **SPEC CPU2017 (3 apps)**: `lru-stream` vs `lru` = **1.0021x**, `srrip-stream` vs `srrip` = **1.0026x**
-- **All 6 Workloads Combined**: `lru-stream` vs `lru` = **1.0432x**, `srrip-stream` vs `srrip` = **1.0435x**
+- **Core Microbenchmarks (3 pure-ROI)**: `lru-stream` vs `lru` = **1.0860x**, `srrip-stream` vs `srrip` = **1.0860x**
+- **SPEC CPU2017 (5 apps)**: `lru-stream` vs `lru` = **1.0022x**, `srrip-stream` vs `srrip` = **1.0003x**
+- **All 8 Workloads Combined**: `lru-stream` vs `lru` = **1.0328x**, `srrip-stream` vs `srrip` = **1.0316x**
 
 ![LLC MPKI and Miss Rate](figures/fig2_llc_mpki_missrate.png)
 
@@ -71,8 +87,35 @@ python3 scripts/analyze_and_plot.py
 | `519.lbm_r` | 448,115 | 433,022 | 100.00% | 326,884 | 75.49% | 11 | 0.003% | OK |
 | `505.mcf_r` | 773,448 | 771,778 | 100.00% | 225,970 | 29.28% | 315 | 0.041% | OK |
 | `557.xz_r` | 15,042 | 12,700 | 100.00% | 5,905 | 46.50% | 1,917 | 15.094% | OK |
+| `520.omnetpp_r` | 26,672 | 20,746 | 100.00% | 4,827 | 23.27% | 3,956 | 19.069% | OK |
+| `531.deepsjeng_r` | 1,426,570 | 714,347 | 100.00% | 710,292 | 99.43% | 375 | 0.052% | OK |
 
-## 3. Rigor & Verification Checks
+## 3. When Stream Classification Causes Regressions (Controlled & SPEC CPU2017 Evidence)
+
+![Regression and Capacity](figures/fig6_regression_and_capacity.png)
+
+### (a) Controlled Failure Mode: `cyclic` (192 KiB Reusable Sequential Array × 8 Passes in 256 KiB LLC)
+
+After filling the 256 KiB LLC with non-streaming background lines, scanning a reusable 192 KiB array 8 times with a regular `+64B` stride exposes the fundamental limitation of stride-only insertion without reuse/hit feedback:
+
+| Policy | ROI `simTicks` | Speedup vs SRRIP | ROI IPC | LLC Misses | LLC Hits | Miss Rate | `streamOverrides` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `lru` | 125,667,000 | **1.0456x** | 0.7825 | 3,067 | 21,504 | 12.48% | - |
+| `bip` | 332,280,000 | **0.3955x** | 0.2959 | 17,062 | 7,508 | 69.44% | - |
+| `srrip` | 131,400,500 | **1.0000x** | 0.7483 | 3,439 | 21,132 | 14.00% | - |
+| `ship-pc` | 182,024,000 | **0.7219x** | 0.5402 | 6,764 | 17,803 | 27.53% | - |
+| `lru-stream` | 343,869,500 | **0.3821x** | 0.2860 | 17,719 | 6,853 | 72.11% | 16,094 |
+| `srrip-stream` | 387,066,000 | **0.3395x** | 0.2540 | 20,729 | 3,843 | 84.36% | 19,690 |
+
+- Plain `lru` (`12.48%` MR) and `srrip` (`14.00%` MR) cache all 192 KiB on pass 1 and hit passes 2–8.
+- `srrip-stream` misclassifies **19,690 fills** as non-reusable streaming (`RRPV=3`), causing self-eviction against stale background lines (`RRPV=2`): misses jump **6.0x** (`3,439 -> 20,729`, `84.36%` MR) and performance collapses to **`0.3395x` (-66.0%)**—worse than `ship-pc` (`0.7219x`), which recovers via hit feedback.
+
+### (b) Real-World SPEC CPU2017 Regressions (`520.omnetpp_r` & `531.deepsjeng_r`)
+
+- **`520.omnetpp_r`** (high-reuse discrete-event network simulator, `94.7%` LLC hit rate): `srrip-stream` misclassifies **23.3%** of fills (`4,827 / 20,746`) with **19.1% PC-table aliasing** (`3,956` collisions), increasing LLC misses by **+327 (+1.31%, `25,053 -> 25,380`)** and yielding `0.9974x`.
+- **`531.deepsjeng_r`** (high-MPKI chess search engine, `35.8` MPKI): **99.4%** of fills trigger `streamOverrides`, causing a **`0.9962x` (-0.38%)** execution-time regression under `srrip-stream`.
+
+## 4. Rigor & Verification Checks
 
 - **Stage 6B Disabled Equivalence (6/6 runs)**: `lru` vs `lru-stream --disable-stream` and `srrip` vs `srrip-stream --disable-stream` produce **bit-for-bit identical** `simTicks`, `simInsts`, `numCycles`, LLC hits/misses, and DRAM bytes across `stream`, `mixed`, and `phase` (`trainedFills == 0`, `streamOverrides == 0`).
 - **Deterministic Reproducibility Check**: Independent re-run of `mixed-srrip-stream` (ROI) yielded **EXACT BIT-FOR-BIT MATCH** (`simTicks = 1,364,623,000` vs `1,364,623,000`).
@@ -90,7 +133,7 @@ python3 scripts/analyze_and_plot.py
 | `505.mcf_r` | 3 | 23,993,689,500 | 0.9667x | 804,857 | 76.27% |
 | `505.mcf_r` *(summary)* | 1..3 | mean=0.9667x | std=0.0001 | range=[0.9666x, 0.9667x] | - |
 
-## 4. Sensitivity Studies
+## 5. Sensitivity Studies
 
 ![Sensitivity](figures/fig5_sensitivity.png)
 
@@ -103,7 +146,17 @@ python3 scripts/analyze_and_plot.py
 | 512 KiB | 1.0057x | 1.0000x | **1.1352x** | **1.1393x** | 81.95% -> **67.02%** |
 | 1024 KiB | 1.0010x | 1.0000x | **1.0640x** | **1.0646x** | 87.72% -> **80.05%** |
 
-### (b) `557.xz_r` Detector Table Size Sensitivity (`256` vs `1024` Entries)
+### (b) `mixed` LLC Capacity Sweep (`128 KiB / 256 KiB / 512 KiB`, 8-way)
+
+| LLC Size | Way Size | `lru-stream` vs `lru` | `srrip-stream` vs `srrip` | `srrip` -> `srrip-stream` Miss Rate | L2 `CleanEvict` MSHR Misses (`lru-stream`) |
+|---|---:|---:|---:|---|---:|
+| 128KiB | 16 KiB | **1.1460x** | **1.1343x** | 86.25% -> 71.29% | 65,589 |
+| 256KiB | 32 KiB | **1.1352x** | **1.1398x** | 81.95% -> 67.02% | 60,489 |
+| 512KiB | 64 KiB | **1.0023x** | **1.0000x** | 78.90% -> 79.15% | 808 |
+
+- **Cache-Hierarchy Finding at 512 KiB LLC**: When LLC way size (`64 KiB`) exceeds L1D size (`32 KiB`), L1D evicts streaming lines while they are still resident in L2 and sends `CleanEvict` notifications that **hit in L2** (`CleanEvict` MSHR misses drop from `60,489` at 256 KiB to `808` at 512 KiB), invoking `touch()` and inadvertently promoting streaming lines from `RRPV=3` back to `RRPV=0` (`lastTouchTick=curTick`).
+
+### (c) `557.xz_r` Detector Table Size Sensitivity (`256` vs `1024` Entries)
 
 | Policy | Table Entries | Storage Estimate | `collisions` | Collision Rate | `streamOverrides` | ROI `simTicks` | LLC Misses |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -112,7 +165,12 @@ python3 scripts/analyze_and_plot.py
 | `srrip-stream` | 256 | 6.125 KiB | 1,917 | 15.09% | 5,905 | 8,179,820,500 | 12,898 |
 | `srrip-stream` | 1024 | 24.5 KiB | 512 | 4.03% | 5,955 | 8,180,734,000 | 12,895 |
 
-## 5. Hardware Overhead & Limitations
+## 6. Hardware Overhead & Limitations
 
-- **Logical Storage Estimate**: 196 bits/entry (`valid` 1 + `stride_valid` 1 + `PC` 64 + `last_block` 64 + `stride` 64 + `confidence` 2) × 256 entries = **6.125 KiB** (vs. SHiP-PC's 16,384-entry SHCT). Enlarging to 1,024 entries costs **24.5 KiB**.
-- **Modeling Limitations**: Lookup/update latency and energy of the detector table are not modeled; training occurs on eligible read-like LLC fill completions (subject to O3/memory fill reordering, `ReadExResp` write-allocate proxy, no hit feedback, finite-table PC aliasing as directly observed in `557.xz_r`, and timestamp ties in `LRU+stream`).
+- **Logical Storage Estimate**: 196 bits/entry (`valid` 1 + `stride_valid` 1 + `PC` 64 + `last_block` 64 + `stride` 64 + `confidence` 2) × 256 entries = **6.125 KiB** (vs. SHiP-PC's 16,384-entry SHCT + per-block signature metadata). Enlarging to 1,024 entries costs **24.5 KiB**.
+- **Modeling & Architectural Limitations**:
+  1. **No hit/reuse feedback**: regular-but-reusable accesses near LLC capacity suffer severe self-eviction regression (demonstrated by `cyclic`: `0.3395x`, and mildly by `520.omnetpp_r`: `+1.31%` misses).
+  2. **O3/DRAM fill-order reordering & pointer chasing**: limits stream coverage on irregular workloads like `505.mcf_r` (`29.3%` overrides).
+  3. **Finite-table PC aliasing**: large code footprints (`557.xz_r`: `15.1%`, `520.omnetpp_r`: `19.1%`) experience direct-mapped collisions.
+  4. **L1-to-L2 `CleanEvict` promotion**: when L2 way size exceeds L1D capacity (`512 KiB` LLC), `CleanEvict` hits in L2 can undo low-priority insertion unless `CleanEvict` is excluded from `touch()` promotion.
+  5. **Other model simplifications**: detector lookup/update latency & energy are unmodeled; `ReadExResp` write-allocate proxy; no true LLC bypass; timestamp ties in `LRU+stream`.

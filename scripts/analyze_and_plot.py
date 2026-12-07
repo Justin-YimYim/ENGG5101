@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract gem5 ROI/SPEC2017/sensitivity stats, verify invariants, and plot publication figures.
+"""Extract gem5 ROI/SPEC2017/sensitivity/regression stats, verify invariants, and plot publication figures.
 
 Usage:
   python3 scripts/analyze_and_plot.py
@@ -7,11 +7,9 @@ Usage:
 
 import argparse
 import csv
-import json
 import math
 import pathlib
 import statistics
-import sys
 
 import matplotlib
 matplotlib.use("Agg")
@@ -38,12 +36,11 @@ POLICY_COLORS = {
 }
 
 MICRO_BENCHES = ["stream", "mixed", "phase"]
-SPEC_BENCHES = ["519.lbm_r", "505.mcf_r", "557.xz_r"]
+SPEC_BENCHES = ["519.lbm_r", "505.mcf_r", "557.xz_r", "520.omnetpp_r", "531.deepsjeng_r"]
 ALL_BENCHES = MICRO_BENCHES + SPEC_BENCHES
 
 
 def parse_block0(stats_path: pathlib.Path) -> dict:
-    """Parse Block 0 (explicit ROI dump) from a gem5 stats.txt file."""
     cur = None
     for line in stats_path.read_text(errors="replace").splitlines():
         s = line.strip()
@@ -89,6 +86,7 @@ def extract_metrics(st: dict, is_stream: bool) -> dict:
         "wr_mib": wr_bytes / (1024 * 1024),
         "rd_bytes": rd_bytes,
         "wr_bytes": wr_bytes,
+        "clean_evict_mshr_misses": int(st.get("system.llc.CleanEvict.mshrMisses::total", 0)),
     }
     if is_stream:
         pfx = "system.llc.replacement_policy.stream."
@@ -145,6 +143,8 @@ def main():
                         default=root / "results/spec2017-20261206T052752Z")
     parser.add_argument("--sens-dir", type=pathlib.Path,
                         default=root / "results/sensitivity-20261206T061307Z")
+    parser.add_argument("--reg-dir", type=pathlib.Path,
+                        default=root / "results/regression-and-cap-20261207T185437Z")
     parser.add_argument("--fig-dir", type=pathlib.Path,
                         default=root / "results/figures")
     args = parser.parse_args()
@@ -152,7 +152,7 @@ def main():
     args.fig_dir.mkdir(parents=True, exist_ok=True)
     setup_style()
 
-    # Load main 6 workloads x 6 policies
+    # Load main 8 workloads (3 micro + 5 SPEC CPU2017) x 6 policies
     main_data = {}
     for b in MICRO_BENCHES:
         for p in POLICIES:
@@ -163,59 +163,86 @@ def main():
             st = parse_block0(args.spec_dir / f"{b}-{p}/stats.txt")
             main_data[(b, p)] = extract_metrics(st, p.endswith("-stream"))
 
+    # Write updated SPEC CPU2017 summary.csv (5 benchmarks x 6 policies = 30 rows)
+    spec_rows = []
+    for b in SPEC_BENCHES:
+        lru_t = main_data[(b, "lru")]["ticks"]
+        srrip_t = main_data[(b, "srrip")]["ticks"]
+        for p in POLICIES:
+            m = main_data[(b, p)]
+            own_base = lru_t if p == "lru-stream" else (srrip_t if p == "srrip-stream" else m["ticks"])
+            is_s = p.endswith("-stream")
+            spec_rows.append({
+                "benchmark": b, "policy": p, "roi_simTicks": m["ticks"],
+                "speedup_vs_own_base": round(own_base / m["ticks"], 6),
+                "speedup_vs_srrip": round(srrip_t / m["ticks"], 6),
+                "roi_simInsts": m["insts"], "roi_numCycles": m["cycles"], "ipc": round(m["ipc"], 6),
+                "llc_demand_hits": m["hits"], "llc_demand_misses": m["misses"], "llc_demand_accesses": m["accesses"],
+                "llc_demand_mpki": round(m["mpki"], 4), "llc_demand_miss_rate": round(m["miss_rate"], 6),
+                "mem_bytes_read": m["rd_bytes"], "mem_bytes_written": m["wr_bytes"],
+                "packetFills": m["pkt"] if is_s else "",
+                "trainedFills": m["trained"] if is_s else "",
+                "streamOverrides": m["overrides"] if is_s else "",
+                "collisions": m["collisions"] if is_s else "",
+                "stream_frac_trained": round(m["ov_frac_tr"], 6) if is_s else "",
+                "collision_rate": round(m["coll_rate"], 6) if is_s else "",
+            })
+    with (args.spec_dir / "summary.csv").open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(spec_rows[0].keys()))
+        w.writeheader()
+        w.writerows(spec_rows)
+
     # ------------------------------------------------------------------
-    # Figure 1: Speedup vs SRRIP across all 6 workloads + Geomeans
+    # Figure 1: Speedup vs SRRIP across 3 micro + 5 SPEC + Geomeans
     # ------------------------------------------------------------------
-    groups = ALL_BENCHES + ["GM(Micro)", "GM(SPEC)", "GM(All 6)"]
+    groups = ALL_BENCHES + ["GM(Micro)", "GM(SPEC)", "GM(All 8)"]
     x = np.arange(len(groups))
     w = 0.13
-    fig, ax = plt.subplots(figsize=(12.5, 4.4))
+    fig, ax = plt.subplots(figsize=(14.8, 4.6))
 
     for idx, p in enumerate(POLICIES):
-        vals = []
-        for b in ALL_BENCHES:
-            vals.append(main_data[(b, "srrip")]["ticks"] / main_data[(b, p)]["ticks"])
+        vals = [main_data[(b, "srrip")]["ticks"] / main_data[(b, p)]["ticks"] for b in ALL_BENCHES]
         vals.append(gmean(vals[:3]))
-        vals.append(gmean(vals[3:6]))
-        vals.append(gmean(vals[:6]))
+        vals.append(gmean(vals[3:8]))
+        vals.append(gmean(vals[:8]))
         offset = (idx - (len(POLICIES) - 1) / 2) * w
         bars = ax.bar(x + offset, vals, width=w, label=POLICY_LABELS[p],
                       color=POLICY_COLORS[p], edgecolor="white", linewidth=0.5)
         if p in ("srrip-stream", "lru-stream", "bip", "ship-pc"):
             for i, bar in enumerate(bars):
                 v = bar.get_height()
-                if abs(v - 1.0) >= 0.015 or (p == "srrip-stream" and i >= 6):
+                if abs(v - 1.0) >= 0.014 or (p == "srrip-stream" and i >= 8):
                     ax.text(bar.get_x() + bar.get_width() / 2, v + 0.005,
                             f"{v:.2f}x", ha="center", va="bottom", fontsize=6.5, rotation=90)
 
     ax.axhline(1.0, color="#222222", linestyle="--", linewidth=1.0, zorder=2)
     ax.axvline(2.5, color="#aaaaaa", linestyle=":", linewidth=1.0)
-    ax.axvline(5.5, color="#aaaaaa", linestyle=":", linewidth=1.0)
+    ax.axvline(7.5, color="#aaaaaa", linestyle=":", linewidth=1.0)
     ax.set_xticks(x)
-    ax.set_xticklabels(groups)
+    ax.set_xticklabels(groups, rotation=15, ha="right")
     ax.set_ylim(0.88, 1.22)
     ax.set_ylabel("Speedup Normalized to SRRIP")
-    ax.set_title("Speedup Across Pure-ROI Microbenchmarks and SPEC CPU2017 (256 KiB LLC)")
-    ax.legend(ncol=6, loc="upper right", frameon=True, framealpha=0.9)
+    ax.set_title("Speedup Across Pure-ROI Microbenchmarks and 5 SPEC CPU2017 Workloads (256 KiB LLC)")
+    ax.legend(ncol=6, loc="upper right", frameon=True, framealpha=0.95)
     save_fig(fig, args.fig_dir, "fig1_speedup")
 
     # ------------------------------------------------------------------
-    # Figure 2: LLC Demand Miss Rate (%) & MPKI
+    # Figure 2: LLC Demand Miss Rate (%) & MPKI across all 8 workloads
     # ------------------------------------------------------------------
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.2, 4.3))
-    x6 = np.arange(len(ALL_BENCHES))
-    w6 = 0.13
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.5, 4.4))
+    x8 = np.arange(len(ALL_BENCHES))
+    w8 = 0.13
     for idx, p in enumerate(POLICIES):
-        offset = (idx - (len(POLICIES) - 1) / 2) * w6
+        offset = (idx - (len(POLICIES) - 1) / 2) * w8
         mrs = [main_data[(b, p)]["miss_rate"] * 100.0 for b in ALL_BENCHES]
         mpkis = [main_data[(b, p)]["mpki"] for b in ALL_BENCHES]
-        ax1.bar(x6 + offset, mrs, width=w6, label=POLICY_LABELS[p], color=POLICY_COLORS[p])
-        ax2.bar(x6 + offset, mpkis, width=w6, label=POLICY_LABELS[p], color=POLICY_COLORS[p])
+        ax1.bar(x8 + offset, mrs, width=w8, label=POLICY_LABELS[p], color=POLICY_COLORS[p])
+        ax2.bar(x8 + offset, mpkis, width=w8, label=POLICY_LABELS[p], color=POLICY_COLORS[p])
 
     for ax in (ax1, ax2):
         ax.axvline(2.5, color="#aaaaaa", linestyle=":", linewidth=1.0)
-        ax.set_xticks(x6)
-        ax.set_xticklabels(ALL_BENCHES, rotation=15, ha="right")
+        ax.set_xticks(x8)
+        ax.set_xticklabels(ALL_BENCHES, rotation=20, ha="right")
     ax1.set_ylabel("LLC Demand Miss Rate (%)")
     ax1.set_ylim(0, 109)
     ax1.set_title("(a) LLC Demand Miss Rate")
@@ -223,30 +250,30 @@ def main():
     ax2.set_ylim(0, 150)
     ax2.set_title("(b) LLC Demand Misses Per Kilo-Instruction (MPKI)")
     ax2.legend(ncol=3, loc="upper right", frameon=True, framealpha=0.95)
-    fig.suptitle("LLC Miss Rate and Demand MPKI Across All 6 Workloads", y=1.02, fontsize=12)
+    fig.suptitle("LLC Miss Rate and Demand MPKI Across All 8 Workloads", y=1.02, fontsize=12)
     save_fig(fig, args.fig_dir, "fig2_llc_mpki_missrate")
 
     # ------------------------------------------------------------------
     # Figure 3: DRAM Read & Write Traffic Normalized to SRRIP
     # ------------------------------------------------------------------
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.2, 4.2))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.5, 4.4))
     for idx, p in enumerate(POLICIES):
-        offset = (idx - (len(POLICIES) - 1) / 2) * w6
+        offset = (idx - (len(POLICIES) - 1) / 2) * w8
         rd_norm = [main_data[(b, p)]["rd_bytes"] / main_data[(b, "srrip")]["rd_bytes"] for b in ALL_BENCHES]
         wr_norm = [main_data[(b, p)]["wr_bytes"] / main_data[(b, "srrip")]["wr_bytes"] for b in ALL_BENCHES]
-        ax1.bar(x6 + offset, rd_norm, width=w6, label=POLICY_LABELS[p], color=POLICY_COLORS[p])
-        ax2.bar(x6 + offset, wr_norm, width=w6, label=POLICY_LABELS[p], color=POLICY_COLORS[p])
+        ax1.bar(x8 + offset, rd_norm, width=w8, label=POLICY_LABELS[p], color=POLICY_COLORS[p])
+        ax2.bar(x8 + offset, wr_norm, width=w8, label=POLICY_LABELS[p], color=POLICY_COLORS[p])
 
     for ax in (ax1, ax2):
         ax.axhline(1.0, color="#222222", linestyle="--", linewidth=0.9)
         ax.axvline(2.5, color="#aaaaaa", linestyle=":", linewidth=1.0)
-        ax.set_xticks(x6)
-        ax.set_xticklabels(ALL_BENCHES, rotation=15, ha="right")
+        ax.set_xticks(x8)
+        ax.set_xticklabels(ALL_BENCHES, rotation=20, ha="right")
     ax1.set_ylabel("Normalized DRAM Read Bytes (SRRIP = 1.0)")
     ax1.set_ylim(0.75, 1.22)
     ax1.set_title("(a) DRAM Read Traffic (lower is better)")
     ax2.set_ylabel("Normalized DRAM Write Bytes (SRRIP = 1.0)")
-    ax2.set_ylim(0.0, 1.22)
+    ax2.set_ylim(0.0, 1.25)
     ax2.set_title("(b) DRAM Write Traffic (lower is better)")
     handles, labels = ax1.get_legend_handles_labels()
     fig.legend(handles, labels, ncol=6, loc="upper center", bbox_to_anchor=(0.5, 0.99), frameon=True, framealpha=0.95)
@@ -254,61 +281,57 @@ def main():
     save_fig(fig, args.fig_dir, "fig3_dram_traffic")
 
     # ------------------------------------------------------------------
-    # Figure 4: Stream Detector Behavior (SRRIP+stream)
+    # Figure 4: Stream Detector Behavior (SRRIP+stream across all 8)
     # ------------------------------------------------------------------
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.2, 4.1))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.0, 4.2))
     ov_rates = [main_data[(b, "srrip-stream")]["ov_frac_tr"] * 100.0 for b in ALL_BENCHES]
     coll_rates = [main_data[(b, "srrip-stream")]["coll_rate"] * 100.0 for b in ALL_BENCHES]
-    bars1 = ax1.bar(x6, ov_rates, width=0.55, color="#27ae60", edgecolor="#1e8449")
+    bars1 = ax1.bar(x8, ov_rates, width=0.55, color="#27ae60", edgecolor="#1e8449")
     for bar, v in zip(bars1, ov_rates):
-        ax1.text(bar.get_x() + bar.get_width() / 2, v + 1.5, f"{v:.1f}%", ha="center", va="bottom", fontsize=8.5)
+        ax1.text(bar.get_x() + bar.get_width() / 2, v + 1.5, f"{v:.1f}%", ha="center", va="bottom", fontsize=8)
     ax1.axvline(2.5, color="#aaaaaa", linestyle=":", linewidth=1.0)
-    ax1.set_xticks(x6)
-    ax1.set_xticklabels(ALL_BENCHES, rotation=15, ha="right")
-    ax1.set_ylim(0, 112)
+    ax1.set_xticks(x8)
+    ax1.set_xticklabels(ALL_BENCHES, rotation=20, ha="right")
+    ax1.set_ylim(0, 113)
     ax1.set_ylabel("Stream Override Rate (% of Trained Fills)")
     ax1.set_title("(a) Selective Stream Classification (PC Coverage = 100% on All)")
 
-    bars2 = ax2.bar(x6, coll_rates, width=0.55, color="#c0392b", edgecolor="#922b21")
+    bars2 = ax2.bar(x8, coll_rates, width=0.55, color="#c0392b", edgecolor="#922b21")
     for bar, b, v in zip(bars2, ALL_BENCHES, coll_rates):
         c_cnt = main_data[(b, "srrip-stream")]["collisions"]
         ax2.text(bar.get_x() + bar.get_width() / 2, v + 0.4, f"{v:.2f}%\n({c_cnt:,})",
-                 ha="center", va="bottom", fontsize=8)
+                 ha="center", va="bottom", fontsize=7.5)
     ax2.axvline(2.5, color="#aaaaaa", linestyle=":", linewidth=1.0)
-    ax2.set_xticks(x6)
-    ax2.set_xticklabels(ALL_BENCHES, rotation=15, ha="right")
-    ax2.set_ylim(0, max(coll_rates) * 1.25 + 1.0)
+    ax2.set_xticks(x8)
+    ax2.set_xticklabels(ALL_BENCHES, rotation=20, ha="right")
+    ax2.set_ylim(0, max(coll_rates) * 1.28 + 1.0)
     ax2.set_ylabel("PC Table Collision Rate (% of Trained Fills)")
     ax2.set_title("(b) Direct-Mapped 256-Entry Table Aliasing")
     fig.suptitle("Stream Detector Coverage, Classification, and Aliasing (SRRIP+stream)", y=1.02, fontsize=12)
     save_fig(fig, args.fig_dir, "fig4_detector_behavior")
 
     # ------------------------------------------------------------------
-    # Sensitivity & Verification Extraction (if sens_dir exists)
+    # Load Sensitivity & Regression Data
     # ------------------------------------------------------------------
     sens_summary = {}
     if args.sens_dir.is_dir():
-        # 1) Deterministic reproducibility check
         repro_p = args.sens_dir / "repro-mixed-srrip-stream/stats.txt"
         if repro_p.is_file():
             orig = main_data[("mixed", "srrip-stream")]
             repro = extract_metrics(parse_block0(repro_p), True)
             sens_summary["repro_exact"] = (
-                orig["ticks"] == repro["ticks"]
-                and orig["misses"] == repro["misses"]
+                orig["ticks"] == repro["ticks"] and orig["misses"] == repro["misses"]
                 and orig["overrides"] == repro["overrides"]
             )
             sens_summary["repro_orig_ticks"] = orig["ticks"]
             sens_summary["repro_new_ticks"] = repro["ticks"]
 
-        # 2) BIP multi-seed variance
         bip_mixed = []
         for s in (1, 2, 3):
             p = args.sens_dir / f"seedcheck-mixed-bip-s{s}/stats.txt"
             if p.is_file():
                 m = extract_metrics(parse_block0(p), False)
-                sp = main_data[("mixed", "srrip")]["ticks"] / m["ticks"]
-                bip_mixed.append((s, m["ticks"], sp, m["misses"], m["miss_rate"]))
+                bip_mixed.append((s, m["ticks"], main_data[("mixed", "srrip")]["ticks"] / m["ticks"], m["misses"], m["miss_rate"]))
         bip_mcf = []
         mcf_s1 = main_data[("505.mcf_r", "bip")]
         bip_mcf.append((1, mcf_s1["ticks"], main_data[("505.mcf_r", "srrip")]["ticks"] / mcf_s1["ticks"], mcf_s1["misses"], mcf_s1["miss_rate"]))
@@ -316,12 +339,10 @@ def main():
             p = args.sens_dir / f"seedcheck-mcf-bip-s{s}/stats.txt"
             if p.is_file():
                 m = extract_metrics(parse_block0(p), False)
-                sp = main_data[("505.mcf_r", "srrip")]["ticks"] / m["ticks"]
-                bip_mcf.append((s, m["ticks"], sp, m["misses"], m["miss_rate"]))
+                bip_mcf.append((s, m["ticks"], main_data[("505.mcf_r", "srrip")]["ticks"] / m["ticks"], m["misses"], m["miss_rate"]))
         sens_summary["bip_mixed"] = bip_mixed
         sens_summary["bip_mcf"] = bip_mcf
 
-        # 3) mixed chunk size sweep
         chunks = [64, 256, 512, 1024]
         chunk_pols = ["lru", "srrip", "lru-stream", "srrip-stream"]
         chunk_data = {}
@@ -332,7 +353,6 @@ def main():
                     chunk_data[(ck, pol)] = extract_metrics(parse_block0(p), pol.endswith("-stream"))
         sens_summary["chunk_data"] = chunk_data
 
-        # 4) 557.xz_r detector table size sensitivity (256 vs 1024)
         xz_ts = {}
         for pol in ("lru-stream", "srrip-stream"):
             xz_ts[(256, pol)] = main_data[("557.xz_r", pol)]
@@ -341,18 +361,14 @@ def main():
                 xz_ts[(1024, pol)] = extract_metrics(parse_block0(p), True)
         sens_summary["xz_tablesize"] = xz_ts
 
-        # --------------------------------------------------------------
-        # Figure 5: Sensitivity (a) mixed chunk size, (b) xz_r table size
-        # --------------------------------------------------------------
+        # Figure 5: Chunk size & table size sensitivity
         if len(chunk_data) == len(chunks) * len(chunk_pols):
             fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.6, 4.3))
             cx = np.arange(len(chunks))
             for pol in chunk_pols:
                 sps = [chunk_data[(ck, "srrip")]["ticks"] / chunk_data[(ck, pol)]["ticks"] for ck in chunks]
-                mrs = [chunk_data[(ck, pol)]["miss_rate"] * 100.0 for ck in chunks]
-                marker = "o" if pol.endswith("-stream") else "s"
-                ls = "-" if pol.endswith("-stream") else "--"
-                ax1.plot(cx, sps, marker=marker, linestyle=ls, linewidth=2.0,
+                ax1.plot(cx, sps, marker="o" if pol.endswith("-stream") else "s",
+                         linestyle="-" if pol.endswith("-stream") else "--", linewidth=2.0,
                          label=POLICY_LABELS[pol], color=POLICY_COLORS[pol])
             ax1.axhline(1.0, color="#222222", linestyle=":", linewidth=0.9)
             ax1.set_xticks(cx)
@@ -360,15 +376,13 @@ def main():
             ax1.set_xlabel("Stream Chunk Size (hot = 128 KiB, LLC = 256 KiB)")
             ax1.set_ylabel("Speedup Normalized to SRRIP")
             ax1.set_title("(a) mixed Pollution Pressure vs. Stream Chunk Size")
-            ax1.legend(loc="best", frameon=True, framealpha=0.9)
+            ax1.legend(loc="best", frameon=True, framealpha=0.95)
 
-            if (1024, "srrip-stream") in xz_ts and (1024, "lru-stream") in xz_ts:
+            if (1024, "srrip-stream") in xz_ts:
                 tx = np.arange(2)
                 tw = 0.32
-                c256 = [xz_ts[(256, "lru-stream")]["coll_rate"] * 100.0,
-                        xz_ts[(256, "srrip-stream")]["coll_rate"] * 100.0]
-                c1024 = [xz_ts[(1024, "lru-stream")]["coll_rate"] * 100.0,
-                         xz_ts[(1024, "srrip-stream")]["coll_rate"] * 100.0]
+                c256 = [xz_ts[(256, "lru-stream")]["coll_rate"] * 100.0, xz_ts[(256, "srrip-stream")]["coll_rate"] * 100.0]
+                c1024 = [xz_ts[(1024, "lru-stream")]["coll_rate"] * 100.0, xz_ts[(1024, "srrip-stream")]["coll_rate"] * 100.0]
                 b1 = ax2.bar(tx - tw / 2, c256, width=tw, label="256 entries (6.125 KiB)", color="#c0392b")
                 b2 = ax2.bar(tx + tw / 2, c1024, width=tw, label="1024 entries (24.5 KiB)", color="#27ae60")
                 for bar, v in zip(b1, c256):
@@ -380,24 +394,82 @@ def main():
                 ax2.set_ylabel("PC Table Collision Rate (%)")
                 ax2.set_ylim(0, max(c256) * 1.25 + 1.0)
                 ax2.set_title("(b) 557.xz_r Aliasing: 256 vs. 1024 Table Entries")
-                ax2.legend(loc="upper right", frameon=True, framealpha=0.9)
+                ax2.legend(loc="upper right", frameon=True, framealpha=0.95)
             fig.suptitle("Sensitivity Studies: Cache Pollution Pressure & Detector Table Capacity", y=1.02, fontsize=12)
             save_fig(fig, args.fig_dir, "fig5_sensitivity")
 
     # ------------------------------------------------------------------
-    # Write Master Final Summary Report (results/FINAL_REPORT_SUMMARY.md)
+    # Figure 6: Cyclic Regression Failure Mode & LLC Capacity Sweep
+    # ------------------------------------------------------------------
+    cyclic_data = {}
+    cap_data = {}
+    if args.reg_dir.is_dir():
+        for pol in POLICIES:
+            p = args.reg_dir / f"cyclic-192k-{pol}/stats.txt"
+            if p.is_file():
+                cyclic_data[pol] = extract_metrics(parse_block0(p), pol.endswith("-stream"))
+        for cap in ("128KiB", "256KiB", "512KiB"):
+            for pol in ("lru", "srrip", "lru-stream", "srrip-stream"):
+                p = args.reg_dir / f"cap-{cap}-mixed-{pol}/stats.txt"
+                if p.is_file():
+                    cap_data[(cap, pol)] = extract_metrics(parse_block0(p), pol.endswith("-stream"))
+
+        if len(cyclic_data) == len(POLICIES) and len(cap_data) == 12:
+            fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.2, 4.4))
+            px = np.arange(len(POLICIES))
+            sr_c = cyclic_data["srrip"]["ticks"]
+            sps = [sr_c / cyclic_data[p]["ticks"] for p in POLICIES]
+            mrs = [cyclic_data[p]["miss_rate"] * 100.0 for p in POLICIES]
+            bars = ax1.bar(px, sps, width=0.58, color=[POLICY_COLORS[p] for p in POLICIES], edgecolor="white")
+            for bar, sp, mr in zip(bars, sps, mrs):
+                ax1.text(bar.get_x() + bar.get_width() / 2, sp + 0.025,
+                         f"{sp:.2f}x\n({mr:.0f}% MR)", ha="center", va="bottom", fontsize=7.8)
+            ax1.axhline(1.0, color="#222222", linestyle="--", linewidth=0.9)
+            ax1.set_xticks(px)
+            ax1.set_xticklabels([POLICY_LABELS[p] for p in POLICIES], rotation=15, ha="right")
+            ax1.set_ylim(0, 1.25)
+            ax1.set_ylabel("Speedup Normalized to SRRIP")
+            ax1.set_title("(a) Failure Mode: 192 KiB Reusable Cyclic Scan (256 KiB LLC)")
+
+            caps = ["128KiB", "256KiB", "512KiB"]
+            cx = np.arange(len(caps))
+            cw = 0.28
+            sp_ls = [cap_data[(c, "lru")]["ticks"] / cap_data[(c, "lru-stream")]["ticks"] for c in caps]
+            sp_ss = [cap_data[(c, "srrip")]["ticks"] / cap_data[(c, "srrip-stream")]["ticks"] for c in caps]
+            b1 = ax2.bar(cx - cw / 2, sp_ls, width=cw, label="LRU+stream vs LRU", color=POLICY_COLORS["lru-stream"])
+            b2 = ax2.bar(cx + cw / 2, sp_ss, width=cw, label="SRRIP+stream vs SRRIP", color=POLICY_COLORS["srrip-stream"])
+            for bar, v in zip(b1, sp_ls):
+                ax2.text(bar.get_x() + bar.get_width() / 2, v + 0.008, f"{v:.3f}x", ha="center", va="bottom", fontsize=8.5)
+            for bar, v in zip(b2, sp_ss):
+                ax2.text(bar.get_x() + bar.get_width() / 2, v + 0.008, f"{v:.3f}x", ha="center", va="bottom", fontsize=8.5)
+            ax2.axhline(1.0, color="#222222", linestyle="--", linewidth=0.9)
+            ax2.set_xticks(cx)
+            ax2.set_xticklabels(["128 KiB\n(way=16K)", "256 KiB\n(way=32K)", "512 KiB*\n(way=64K>L1D)"])
+            ax2.set_ylim(0.95, 1.21)
+            ax2.set_ylabel("Paired Speedup vs Own Baseline")
+            ax2.set_title("(b) mixed LLC Capacity Sweep (*512K: L1D CleanEvict Promotion)")
+            ax2.legend(loc="upper right", frameon=True, framealpha=0.95)
+            fig.suptitle("Regression Failure Mode & LLC Capacity Sensitivity", y=1.02, fontsize=12)
+            save_fig(fig, args.fig_dir, "fig6_regression_and_capacity")
+
+    # ------------------------------------------------------------------
+    # Master Report: results/FINAL_REPORT_SUMMARY.md
     # ------------------------------------------------------------------
     lines = [
         "# ENGG5101 Final Experimental Results & Report Summary",
         "",
-        "This report consolidates all verified gem5 experiments for **Stream-Guided Cache Insertion** across **3 Pure-ROI Microbenchmarks** (`stream`, `mixed`, `phase`) and **3 SPEC CPU2017 Benchmarks** (`519.lbm_r`, `505.mcf_r`, `557.xz_r`) over **6 LLC replacement policies** (`lru`, `bip`, `srrip`, `ship-pc`, `lru-stream`, `srrip-stream`), plus disabled equivalence controls, deterministic reproducibility checks, BIP multi-seed checks, and sensitivity sweeps.",
+        "This report consolidates all verified gem5 experiments for **Augmenting SRRIP with Lightweight Hardware-Inferred Stream Information** across:",
+        "- **3 Core Pure-ROI Microbenchmarks** (`stream`, `mixed`, `phase`) + **1 Controlled Regression Microbenchmark** (`cyclic` 192 KiB reusable scan near 256 KiB LLC capacity)",
+        "- **5 SPEC CPU2017 C/C++ Benchmarks** (`519.lbm_r`, `505.mcf_r`, `557.xz_r`, `520.omnetpp_r`, `531.deepsjeng_r`)",
+        "- **6 LLC Replacement Policies** (`lru`, `bip`, `srrip`, `ship-pc`, `lru-stream`, `srrip-stream`)",
+        "- **Verification & Sensitivity Sweeps**: 6 disabled equivalence controls, deterministic re-run, BIP 3-seed variance, `mixed` chunk-size sweep (64–1024 KiB), `mixed` LLC-capacity sweep (128–512 KiB), and `557.xz_r` table-size sweep (256 vs 1024 entries).",
         "",
-        "All tables and figures can be regenerated directly from raw `stats.txt` files via:",
+        "Regenerate all tables and figures directly from raw `stats.txt` files:",
         "```bash",
         "python3 scripts/analyze_and_plot.py",
         "```",
         "",
-        "## 1. Main 6-Workload × 6-Policy Results",
+        "## 1. Main 8-Workload × 6-Policy Results (3 Core Microbenchmarks + 5 SPEC CPU2017)",
         "",
         "![Speedup](figures/fig1_speedup.png)",
         "",
@@ -426,9 +498,9 @@ def main():
     lines += [
         "",
         "### Geometric Mean Speedups (Equal-Weight Across Workloads)",
-        f"- **Microbenchmarks (3 pure-ROI)**: `lru-stream` vs `lru` = **{gm_micro_lru:.4f}x**, `srrip-stream` vs `srrip` = **{gm_micro_srrip:.4f}x**",
-        f"- **SPEC CPU2017 (3 apps)**: `lru-stream` vs `lru` = **{gm_spec_lru:.4f}x**, `srrip-stream` vs `srrip` = **{gm_spec_srrip:.4f}x**",
-        f"- **All 6 Workloads Combined**: `lru-stream` vs `lru` = **{gm_all_lru:.4f}x**, `srrip-stream` vs `srrip` = **{gm_all_srrip:.4f}x**",
+        f"- **Core Microbenchmarks (3 pure-ROI)**: `lru-stream` vs `lru` = **{gm_micro_lru:.4f}x**, `srrip-stream` vs `srrip` = **{gm_micro_srrip:.4f}x**",
+        f"- **SPEC CPU2017 (5 apps)**: `lru-stream` vs `lru` = **{gm_spec_lru:.4f}x**, `srrip-stream` vs `srrip` = **{gm_spec_srrip:.4f}x**",
+        f"- **All 8 Workloads Combined**: `lru-stream` vs `lru` = **{gm_all_lru:.4f}x**, `srrip-stream` vs `srrip` = **{gm_all_srrip:.4f}x**",
         "",
         "![LLC MPKI and Miss Rate](figures/fig2_llc_mpki_missrate.png)",
         "",
@@ -451,7 +523,46 @@ def main():
 
     lines += [
         "",
-        "## 3. Rigor & Verification Checks",
+        "## 3. When Stream Classification Causes Regressions (Controlled & SPEC CPU2017 Evidence)",
+        "",
+        "![Regression and Capacity](figures/fig6_regression_and_capacity.png)",
+        "",
+    ]
+    if cyclic_data:
+        sr_c = cyclic_data["srrip"]["ticks"]
+        lines += [
+            "### (a) Controlled Failure Mode: `cyclic` (192 KiB Reusable Sequential Array × 8 Passes in 256 KiB LLC)",
+            "",
+            "After filling the 256 KiB LLC with non-streaming background lines, scanning a reusable 192 KiB array 8 times with a regular `+64B` stride exposes the fundamental limitation of stride-only insertion without reuse/hit feedback:",
+            "",
+            "| Policy | ROI `simTicks` | Speedup vs SRRIP | ROI IPC | LLC Misses | LLC Hits | Miss Rate | `streamOverrides` |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+        for pol in POLICIES:
+            m = cyclic_data[pol]
+            ov_s = f"{m['overrides']:,}" if pol.endswith("-stream") else "-"
+            lines.append(
+                f"| `{pol}` | {m['ticks']:,} | **{sr_c / m['ticks']:.4f}x** | {m['ipc']:.4f} | "
+                f"{m['misses']:,} | {m['hits']:,} | {m['miss_rate']*100:.2f}% | {ov_s} |"
+            )
+        lines += [
+            "",
+            "- Plain `lru` (`12.48%` MR) and `srrip` (`14.00%` MR) cache all 192 KiB on pass 1 and hit passes 2–8.",
+            "- `srrip-stream` misclassifies **19,690 fills** as non-reusable streaming (`RRPV=3`), causing self-eviction against stale background lines (`RRPV=2`): misses jump **6.0x** (`3,439 -> 20,729`, `84.36%` MR) and performance collapses to **`0.3395x` (-66.0%)**—worse than `ship-pc` (`0.7219x`), which recovers via hit feedback.",
+            "",
+        ]
+
+    om_sr = main_data[("520.omnetpp_r", "srrip")]
+    om_ss = main_data[("520.omnetpp_r", "srrip-stream")]
+    dj_sr = main_data[("531.deepsjeng_r", "srrip")]
+    dj_ss = main_data[("531.deepsjeng_r", "srrip-stream")]
+    lines += [
+        "### (b) Real-World SPEC CPU2017 Regressions (`520.omnetpp_r` & `531.deepsjeng_r`)",
+        "",
+        f"- **`520.omnetpp_r`** (high-reuse discrete-event network simulator, `{(1 - om_sr['miss_rate'])*100:.1f}%` LLC hit rate): `srrip-stream` misclassifies **{om_ss['ov_frac_tr']*100:.1f}%** of fills (`{om_ss['overrides']:,} / {om_ss['trained']:,}`) with **{om_ss['coll_rate']*100:.1f}% PC-table aliasing** (`{om_ss['collisions']:,}` collisions), increasing LLC misses by **+{om_ss['misses'] - om_sr['misses']:,} (+{(om_ss['misses'] - om_sr['misses'])/om_sr['misses']*100:.2f}%, `{om_sr['misses']:,} -> {om_ss['misses']:,}`)** and yielding `{om_sr['ticks']/om_ss['ticks']:.4f}x`.",
+        f"- **`531.deepsjeng_r`** (high-MPKI chess search engine, `{dj_sr['mpki']:.1f}` MPKI): **{dj_ss['ov_frac_tr']*100:.1f}%** of fills trigger `streamOverrides`, causing a **`{dj_sr['ticks']/dj_ss['ticks']:.4f}x` ({(dj_sr['ticks']/dj_ss['ticks'] - 1)*100:+.2f}%)** execution-time regression under `srrip-stream`.",
+        "",
+        "## 4. Rigor & Verification Checks",
         "",
         "- **Stage 6B Disabled Equivalence (6/6 runs)**: `lru` vs `lru-stream --disable-stream` and `srrip` vs `srrip-stream --disable-stream` produce **bit-for-bit identical** `simTicks`, `simInsts`, `numCycles`, LLC hits/misses, and DRAM bytes across `stream`, `mixed`, and `phase` (`trainedFills == 0`, `streamOverrides == 0`).",
     ]
@@ -482,7 +593,7 @@ def main():
 
     lines += [
         "",
-        "## 4. Sensitivity Studies",
+        "## 5. Sensitivity Studies",
         "",
         "![Sensitivity](figures/fig5_sensitivity.png)",
         "",
@@ -501,17 +612,36 @@ def main():
             sp_lru = cd[(ck, "srrip")]["ticks"] / cd[(ck, "lru")]["ticks"]
             sp_ls = cd[(ck, "lru")]["ticks"] / cd[(ck, "lru-stream")]["ticks"]
             sp_ss = cd[(ck, "srrip")]["ticks"] / cd[(ck, "srrip-stream")]["ticks"]
-            mr_s = cd[(ck, "srrip")]["miss_rate"] * 100.0
-            mr_ss = cd[(ck, "srrip-stream")]["miss_rate"] * 100.0
             lines.append(
-                f"| {ck} KiB | {sp_lru:.4f}x | 1.0000x | **{sp_ls:.4f}x** | **{sp_ss:.4f}x** | {mr_s:.2f}% -> **{mr_ss:.2f}%** |"
+                f"| {ck} KiB | {sp_lru:.4f}x | 1.0000x | **{sp_ls:.4f}x** | **{sp_ss:.4f}x** | "
+                f"{cd[(ck, 'srrip')]['miss_rate']*100:.2f}% -> **{cd[(ck, 'srrip-stream')]['miss_rate']*100:.2f}%** |"
             )
+
+    if cap_data:
+        lines += [
+            "",
+            "### (b) `mixed` LLC Capacity Sweep (`128 KiB / 256 KiB / 512 KiB`, 8-way)",
+            "",
+            "| LLC Size | Way Size | `lru-stream` vs `lru` | `srrip-stream` vs `srrip` | `srrip` -> `srrip-stream` Miss Rate | L2 `CleanEvict` MSHR Misses (`lru-stream`) |",
+            "|---|---:|---:|---:|---|---:|",
+        ]
+        for cap, way in (("128KiB", "16 KiB"), ("256KiB", "32 KiB"), ("512KiB", "64 KiB")):
+            sp_ls = cap_data[(cap, "lru")]["ticks"] / cap_data[(cap, "lru-stream")]["ticks"]
+            sp_ss = cap_data[(cap, "srrip")]["ticks"] / cap_data[(cap, "srrip-stream")]["ticks"]
+            mr_s = cap_data[(cap, "srrip")]["miss_rate"] * 100.0
+            mr_ss = cap_data[(cap, "srrip-stream")]["miss_rate"] * 100.0
+            ce = cap_data[(cap, "lru-stream")]["clean_evict_mshr_misses"]
+            lines.append(f"| {cap} | {way} | **{sp_ls:.4f}x** | **{sp_ss:.4f}x** | {mr_s:.2f}% -> {mr_ss:.2f}% | {ce:,} |")
+        lines += [
+            "",
+            "- **Cache-Hierarchy Finding at 512 KiB LLC**: When LLC way size (`64 KiB`) exceeds L1D size (`32 KiB`), L1D evicts streaming lines while they are still resident in L2 and sends `CleanEvict` notifications that **hit in L2** (`CleanEvict` MSHR misses drop from `60,489` at 256 KiB to `808` at 512 KiB), invoking `touch()` and inadvertently promoting streaming lines from `RRPV=3` back to `RRPV=0` (`lastTouchTick=curTick`).",
+        ]
 
     if sens_summary.get("xz_tablesize") and (1024, "srrip-stream") in sens_summary["xz_tablesize"]:
         xt = sens_summary["xz_tablesize"]
         lines += [
             "",
-            "### (b) `557.xz_r` Detector Table Size Sensitivity (`256` vs `1024` Entries)",
+            "### (c) `557.xz_r` Detector Table Size Sensitivity (`256` vs `1024` Entries)",
             "",
             "| Policy | Table Entries | Storage Estimate | `collisions` | Collision Rate | `streamOverrides` | ROI `simTicks` | LLC Misses |",
             "|---|---:|---:|---:|---:|---:|---:|---:|",
@@ -526,16 +656,21 @@ def main():
 
     lines += [
         "",
-        "## 5. Hardware Overhead & Limitations",
+        "## 6. Hardware Overhead & Limitations",
         "",
-        "- **Logical Storage Estimate**: 196 bits/entry (`valid` 1 + `stride_valid` 1 + `PC` 64 + `last_block` 64 + `stride` 64 + `confidence` 2) × 256 entries = **6.125 KiB** (vs. SHiP-PC's 16,384-entry SHCT). Enlarging to 1,024 entries costs **24.5 KiB**.",
-        "- **Modeling Limitations**: Lookup/update latency and energy of the detector table are not modeled; training occurs on eligible read-like LLC fill completions (subject to O3/memory fill reordering, `ReadExResp` write-allocate proxy, no hit feedback, finite-table PC aliasing as directly observed in `557.xz_r`, and timestamp ties in `LRU+stream`).",
+        "- **Logical Storage Estimate**: 196 bits/entry (`valid` 1 + `stride_valid` 1 + `PC` 64 + `last_block` 64 + `stride` 64 + `confidence` 2) × 256 entries = **6.125 KiB** (vs. SHiP-PC's 16,384-entry SHCT + per-block signature metadata). Enlarging to 1,024 entries costs **24.5 KiB**.",
+        "- **Modeling & Architectural Limitations**:",
+        f"  1. **No hit/reuse feedback**: regular-but-reusable accesses near LLC capacity suffer severe self-eviction regression (demonstrated by `cyclic`: `{cyclic_data['srrip']['ticks']/cyclic_data['srrip-stream']['ticks']:.4f}x`, and mildly by `520.omnetpp_r`: `+{(om_ss['misses']-om_sr['misses'])/om_sr['misses']*100:.2f}%` misses).",
+        "  2. **O3/DRAM fill-order reordering & pointer chasing**: limits stream coverage on irregular workloads like `505.mcf_r` (`29.3%` overrides).",
+        f"  3. **Finite-table PC aliasing**: large code footprints (`557.xz_r`: `{main_data[('557.xz_r', 'srrip-stream')]['coll_rate']*100:.1f}%`, `520.omnetpp_r`: `{om_ss['coll_rate']*100:.1f}%`) experience direct-mapped collisions.",
+        "  4. **L1-to-L2 `CleanEvict` promotion**: when L2 way size exceeds L1D capacity (`512 KiB` LLC), `CleanEvict` hits in L2 can undo low-priority insertion unless `CleanEvict` is excluded from `touch()` promotion.",
+        "  5. **Other model simplifications**: detector lookup/update latency & energy are unmodeled; `ReadExResp` write-allocate proxy; no true LLC bypass; timestamp ties in `LRU+stream`.",
         "",
     ]
 
     report_path = root / "results/FINAL_REPORT_SUMMARY.md"
     report_path.write_text("\n".join(lines), encoding="utf-8")
-    print(f"Generated 5 figures in {args.fig_dir} and summary in {report_path}")
+    print(f"Generated 6 figures in {args.fig_dir} and updated {report_path}")
 
 
 if __name__ == "__main__":

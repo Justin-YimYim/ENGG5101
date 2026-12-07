@@ -45,7 +45,7 @@ parser.add_argument("--benchmark", required=True,
                     help="workload label (e.g. stream, mixed, phase, 519.lbm_r)")
 parser.add_argument("--policy", default="srrip", choices=ALL_POLICIES)
 parser.add_argument("--binary", type=Path, help="override the compiled benchmark path")
-parser.add_argument("--args", nargs="*", default=[], help="arguments passed to the workload")
+parser.add_argument("--args", nargs=argparse.REMAINDER, default=[], help="arguments passed to the workload (must be last)")
 parser.add_argument("--cwd", type=Path, help="working directory for the simulated process")
 parser.add_argument("--stdin", type=Path, help="redirect file to simulated process stdin")
 parser.add_argument("--stdout", type=Path, help="redirect simulated process stdout to file")
