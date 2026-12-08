@@ -1,0 +1,70 @@
+gem5 Simulator System.  https://www.gem5.org
+gem5 is copyrighted software; use the --copyright option for details.
+
+gem5 version DEVELOP-FOR-27.0
+gem5 compiled Dec  8 2026 17:37:07
+gem5 started Dec  8 2026 19:25:53
+gem5 executing on DESKTOP-3UNQS4K, pid 49683
+command line: /home/justinyim/ENGG5101/.work/gem5/build/X86/gem5.opt --outdir=/home/justinyim/ENGG5101/results/multicore-2c-20261208T112553Z/lbm+mcf-bip /home/justinyim/ENGG5101/run_gem5_multicore.py --mix-name lbm+mcf --policy bip --bin0 /home/justinyim/ENGG5101/.work/spec2017/bin/519.lbm_r --args0 '20 reference.dat 0 1 100_100_130_cf_a.of' --cwd0 /home/justinyim/ENGG5101/.work/spec2017/mc_cwds/lbm+mcf-bip-c0 --bin1 /home/justinyim/ENGG5101/.work/spec2017/bin/505.mcf_r --args1 inp.in --cwd1 /home/justinyim/ENGG5101/.work/spec2017/mc_cwds/lbm+mcf-bip-c1 --llc-size 256KiB --llc-assoc 8 --llc-mshrs 32 --mem-size 4GiB --seed 1 --fast-forward 500000000 --warmup-insts 5000000 --max-insts 20000000
+
+info: Standard input is not a terminal, disabling listeners.
+mix=lbm+mcf policy=bip llc=256KiB/8w hf=False ice=False ff=500000000 warmup=5000000 roi=20000000
+  core0: /home/justinyim/ENGG5101/.work/spec2017/bin/519.lbm_r 20 reference.dat 0 1 100_100_130_cf_a.of (cwd=/home/justinyim/ENGG5101/.work/spec2017/mc_cwds/lbm+mcf-bip-c0)
+  core1: /home/justinyim/ENGG5101/.work/spec2017/bin/505.mcf_r inp.in (cwd=/home/justinyim/ENGG5101/.work/spec2017/mc_cwds/lbm+mcf-bip-c1)
+Global frequency set at 1000000000000 ticks per second
+warn: No dot file generated. Please install pydot to generate the dot file and pdf.
+src/mem/dram_interface.cc:691: warn: DRAM device capacity (8192 Mbytes) does not match the address range assigned (4096 Mbytes)
+src/base/statistics.hh:279: warn: One of the stats is a legacy stat. Legacy stat is a stat that does not belong to any statistics::Group. Legacy stat is deprecated.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:32] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:8] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:32] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:8] into equal-sized buckets. Rounding up.
+src/base/remote_gdb.cc:455: warn: Sockets disabled, not accepting gdb connections
+[Phase 1] Atomic fast-forward 500000000 insts...
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/syscall_emul.hh:1124: warn: readlink() called on '/proc/self/exe' may yield unexpected results in various settings.
+      Returning '/home/justinyim/ENGG5101/.work/spec2017/bin/505.mcf_r'
+src/sim/syscall_emul.cc:86: warn: ignoring syscall mprotect(...)
+src/sim/syscall_emul.cc:86: warn: ignoring syscall mprotect(...)
+MAIN_printInfo:
+
+MCF SPEC CPU version 1.11
+Copyright (c) 1998-2000 Zuse Institut Berlin (ZIB)
+Copyright (c) 2000-2002 Andreas Loebel & ZIB
+	grid size      : 100 x 100 x 130 = 1.30 * 10^6 Cells
+Copyright (c) 2003-2005 Andreas Loebel
+Copyright (c) 2006-2010 Dres. Loebel, Borndoerfer & Weider GbR (LBW)
+
+	nTimeSteps     : 20
+	result file    : reference.dat
+	action         : nothing
+	simulation type: channel flow
+	obstacle file  : 100_100_130_cf_a.of
+
+nodes                      : 5985
+active arcs                : 102404
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+LBM_showGridStatistics:
+	nObstacleCells:  498440 nAccelCells:       0 nFluidCells:  801560
+	minRho: 1.000000 maxRho: 1.000000 Mass: 1.300000e+06
+	minU  : 0.000000 maxU  : 0.000000
+
+[Phase 1] Stopped at tick 490415408500: a thread reached the max instruction count
+src/sim/power_state.cc:105: warn: PowerState: Already in the requested power state, request ignored
+switching cpus
+[Switch] Switched both cores to X86O3CPU at tick 490415409500
+[Phase 2] O3 warmup 5000000 insts/core...
+[warmup] tick=497056891000 cause=warmup_c1
+[warmup] tick=514112937000 cause=warmup_c0
+[ROI] Stats reset at tick 514112937000
+[Phase 3] O3 detailed ROI >= 20000000 insts/core...
+[roi] tick=540227808500 cause=roi_c1
+[roi] tick=599722193000 cause=roi_c0
+[DONE] Dumped ROI stats at tick 599722193000

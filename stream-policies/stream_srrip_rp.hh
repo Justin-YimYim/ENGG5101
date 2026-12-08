@@ -12,9 +12,11 @@ class StreamSRRIP : public BRRIP
   public:
     using Params = StreamSRRIPRPParams;
     explicit StreamSRRIP(const Params &p);
-    // Keep the base no-packet reset, touch, invalidation and victim selection.
     using BRRIP::reset;
+    using BRRIP::touch;
     void reset(const std::shared_ptr<ReplacementData> &data,
+               const PacketPtr pkt) override;
+    void touch(const std::shared_ptr<ReplacementData> &data,
                const PacketPtr pkt) override;
 };
 } // namespace replacement_policy

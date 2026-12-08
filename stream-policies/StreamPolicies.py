@@ -14,6 +14,8 @@ class StreamSRRIPRP(BRRIPRP):
     stream_entries = Param.Unsigned(256, "Direct-mapped full-PC-tagged entries")
     stream_block_bytes = Param.Unsigned(64, "Must match system.cache_line_size")
     stream_confidence = Param.Unsigned(2, "Stream threshold in 1..3")
+    stream_hit_feedback = Param.Bool(False, "Enable 4-bit hit-feedback reuse veto")
+    stream_ignore_clean_evict = Param.Bool(False, "Ignore CleanEvict in touch() promotion")
 
 
 class StreamLRURP(LRURP):
@@ -24,3 +26,5 @@ class StreamLRURP(LRURP):
     stream_entries = Param.Unsigned(256, "Direct-mapped full-PC-tagged entries")
     stream_block_bytes = Param.Unsigned(64, "Must match system.cache_line_size")
     stream_confidence = Param.Unsigned(2, "Stream threshold in 1..3")
+    stream_hit_feedback = Param.Bool(False, "Enable 4-bit hit-feedback reuse veto")
+    stream_ignore_clean_evict = Param.Bool(False, "Ignore CleanEvict in touch() promotion")

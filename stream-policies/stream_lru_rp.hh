@@ -12,9 +12,11 @@ class StreamLRU : public LRU
   public:
     using Params = StreamLRURPParams;
     explicit StreamLRU(const Params &p);
-    // Keep the base no-packet reset, touch, invalidation and victim selection.
     using LRU::reset;
+    using LRU::touch;
     void reset(const std::shared_ptr<ReplacementData> &data,
+               const PacketPtr pkt) override;
+    void touch(const std::shared_ptr<ReplacementData> &data,
                const PacketPtr pkt) override;
 };
 } // namespace replacement_policy

@@ -65,6 +65,10 @@ parser.add_argument("--stream-entries", type=int, default=256,
                     help="detector table entries for *-stream policies (default: 256)")
 parser.add_argument("--stream-confidence", type=int, default=2,
                     help="stream confidence threshold in 1..3 (default: 2)")
+parser.add_argument("--hit-feedback", action="store_true",
+                    help="enable 4-bit hit-feedback reuse veto for *-stream policies")
+parser.add_argument("--ignore-clean-evict", action="store_true",
+                    help="do not promote LLC blocks on CleanEvict hits for *-stream policies")
 parser.add_argument("--disable-stream", action="store_true",
                     help="disable stream insertion for an augmented policy")
 parser.add_argument("--max-ticks", type=positive_ticks, default=m5.MaxTick)
@@ -104,6 +108,8 @@ else:
     llc_policy = policy_class(stream_block_bytes=64,
                               stream_entries=args.stream_entries,
                               stream_confidence=args.stream_confidence,
+                              stream_hit_feedback=args.hit_feedback,
+                              stream_ignore_clean_evict=args.ignore_clean_evict,
                               stream_enabled=not args.disable_stream)
 
 use_ff = args.fast_forward > 0

@@ -1,0 +1,90 @@
+gem5 Simulator System.  https://www.gem5.org
+gem5 is copyrighted software; use the --copyright option for details.
+
+gem5 version DEVELOP-FOR-27.0
+gem5 compiled Dec  8 2026 17:37:07
+gem5 started Dec  8 2026 19:25:53
+gem5 executing on DESKTOP-3UNQS4K, pid 49690
+command line: /home/justinyim/ENGG5101/.work/gem5/build/X86/gem5.opt --outdir=/home/justinyim/ENGG5101/results/multicore-2c-20261208T112553Z/lbm+omnetpp-lru /home/justinyim/ENGG5101/run_gem5_multicore.py --mix-name lbm+omnetpp --policy lru --bin0 /home/justinyim/ENGG5101/.work/spec2017/bin/519.lbm_r --args0 '20 reference.dat 0 1 100_100_130_cf_a.of' --cwd0 /home/justinyim/ENGG5101/.work/spec2017/mc_cwds/lbm+omnetpp-lru-c0 --bin1 /home/justinyim/ENGG5101/.work/spec2017/bin/520.omnetpp_r --args1 '-c General -r 0' --cwd1 /home/justinyim/ENGG5101/.work/spec2017/mc_cwds/lbm+omnetpp-lru-c1 --llc-size 256KiB --llc-assoc 8 --llc-mshrs 32 --mem-size 4GiB --seed 1 --fast-forward 150000000 --warmup-insts 5000000 --max-insts 20000000
+
+info: Standard input is not a terminal, disabling listeners.
+mix=lbm+omnetpp policy=lru llc=256KiB/8w hf=False ice=False ff=150000000 warmup=5000000 roi=20000000
+  core0: /home/justinyim/ENGG5101/.work/spec2017/bin/519.lbm_r 20 reference.dat 0 1 100_100_130_cf_a.of (cwd=/home/justinyim/ENGG5101/.work/spec2017/mc_cwds/lbm+omnetpp-lru-c0)
+  core1: /home/justinyim/ENGG5101/.work/spec2017/bin/520.omnetpp_r -c General -r 0 (cwd=/home/justinyim/ENGG5101/.work/spec2017/mc_cwds/lbm+omnetpp-lru-c1)
+Global frequency set at 1000000000000 ticks per second
+warn: No dot file generated. Please install pydot to generate the dot file and pdf.
+src/mem/dram_interface.cc:691: warn: DRAM device capacity (8192 Mbytes) does not match the address range assigned (4096 Mbytes)
+src/base/statistics.hh:279: warn: One of the stats is a legacy stat. Legacy stat is a stat that does not belong to any statistics::Group. Legacy stat is deprecated.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:32] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:8] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:32] into equal-sized buckets. Rounding up.
+src/base/stats/storage.hh:278: warn: Bucket size (4) does not divide range [1:8] into equal-sized buckets. Rounding up.
+src/base/remote_gdb.cc:455: warn: Sockets disabled, not accepting gdb connections
+[Phase 1] Atomic fast-forward 150000000 insts...
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/syscall_emul.hh:1124: warn: readlink() called on '/proc/self/exe' may yield unexpected results in various settings.
+      Returning '/home/justinyim/ENGG5101/.work/spec2017/bin/519.lbm_r'
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/syscall_emul.cc:86: warn: ignoring syscall mprotect(...)
+src/sim/syscall_emul.cc:86: warn: ignoring syscall mprotect(...)
+MAIN_printInfo:
+	grid size      : 100 x 100 x 130 = 1.30 * 10^6 Cells
+	nTimeSteps     : 20
+	result file    : reference.dat
+	action         : nothing
+	simulation type: channel flow
+	obstacle file  : 100_100_130_cf_a.of
+
+OMNeT++ Discrete Event Simulation  (C) 1992-2008 Andras Varga, OpenSim Ltd.
+Version: 4.0, build: 090310-10709, edition: Academic Public License -- NOT FOR COMMERCIAL USE
+See the license for distribution terms and warranty disclaimer
+Setting up Cmdenv...
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+src/sim/mem_state.cc:443: info: Increasing stack size by one page.
+Loading NED files from a SPEC directory 13
+
+Preparing for running configuration General, run #0...
+Scenario: $repetition=0
+Assigned runID=speccpu-runid
+Setting up network `largeNet'...
+[Phase 1] Stopped at tick 148180377000: a thread reached the max instruction count
+src/sim/power_state.cc:105: warn: PowerState: Already in the requested power state, request ignored
+switching cpus
+[Switch] Switched both cores to X86O3CPU at tick 148180378000
+[Phase 2] O3 warmup 5000000 insts/core...
+[warmup] tick=152513065500 cause=warmup_c0
+[warmup] tick=152634055000 cause=warmup_c1
+[ROI] Stats reset at tick 152634055000
+[Phase 3] O3 detailed ROI >= 20000000 insts/core...
+[roi] tick=169932984500 cause=roi_c0
+[roi] tick=170419394500 cause=roi_c1
+[DONE] Dumped ROI stats at tick 170419394500

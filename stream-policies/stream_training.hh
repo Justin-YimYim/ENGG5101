@@ -12,19 +12,27 @@ namespace gem5 { namespace replacement_policy {
 class StreamTraining
 {
     const bool enabled;
+    const bool hitFeedback;
+    const bool ignoreCleanEvict;
     StreamDetector detector;
     struct Stats : statistics::Group {
         statistics::Scalar packetFills, disabledFills, ineligibleFills;
         statistics::Scalar eligibleFills, missingPcFills, trainedFills;
         statistics::Scalar tableAllocations, collisions, streamOverrides;
+        statistics::Scalar hitFeedbackEvents, hitVetoedFills, cleanEvictIgnored;
         explicit Stats(statistics::Group *parent);
     } stats;
   public:
     StreamTraining(statistics::Group *parent, bool enable, unsigned entries,
-                   unsigned block_bytes, unsigned threshold)
-        : enabled(enable), detector(entries, block_bytes, threshold), stats(parent)
+                   unsigned block_bytes, unsigned threshold,
+                   bool hit_feedback = false, bool ignore_clean_evict = false)
+        : enabled(enable), hitFeedback(hit_feedback),
+          ignoreCleanEvict(ignore_clean_evict),
+          detector(entries, block_bytes, threshold, hit_feedback), stats(parent)
     {}
     bool classify(PacketPtr pkt);
+    // Returns true if touch() should skip promoting the touched block (CleanEvict).
+    bool onTouch(PacketPtr pkt);
 };
 
 }} // namespace gem5::replacement_policy

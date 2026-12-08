@@ -1,0 +1,39 @@
+{
+  "run_id": "multicore-2c-20261208T112553Z",
+  "architecture": "2-core X86O3CPU @ 2GHz, private 32KiB 8-way L1I/L1D (LRU), shared 256KiB 8-way L2 LLC (20-cyc, 32 MSHRs), 4GiB DDR3_1600_8x8, seed=1",
+  "mixes": [
+    {
+      "name": "lbm+omnetpp",
+      "c0": "519.lbm_r",
+      "c1": "520.omnetpp_r",
+      "ff": 150000000,
+      "warmup": 5000000,
+      "roi": 20000000
+    },
+    {
+      "name": "lbm+mcf",
+      "c0": "519.lbm_r",
+      "c1": "505.mcf_r",
+      "ff": 500000000,
+      "warmup": 5000000,
+      "roi": 20000000
+    },
+    {
+      "name": "lbm+xz",
+      "c0": "519.lbm_r",
+      "c1": "557.xz_r",
+      "ff": 160000000,
+      "warmup": 5000000,
+      "roi": 20000000
+    }
+  ],
+  "policies": [
+    "lru",
+    "bip",
+    "srrip",
+    "ship-pc",
+    "lru-stream",
+    "srrip-stream",
+    "srrip-stream-hf"
+  ]
+}
