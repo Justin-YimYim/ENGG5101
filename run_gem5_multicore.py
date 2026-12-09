@@ -1,7 +1,7 @@
 """Two-core shared-LLC gem5 SE runner for multi-programmed SPEC CPU2017 mixes.
 
-Supports all six LLC replacement policies:
-  lru, bip, srrip, ship-pc, lru-stream, srrip-stream
+Supports eight LLC replacement policies:
+  lru, bip, srrip, ship-pc, lru-stream, srrip-stream, bip-stream, ship-pc-stream
 plus optional --hit-feedback, --ignore-clean-evict, and --disable-stream flags.
 
 Synchronization protocol (standard multi-programmed ROI methodology):
@@ -26,7 +26,10 @@ from m5.objects import (
 )
 from m5.params import NULL
 
-ALL_POLICIES = ("lru", "bip", "srrip", "ship-pc", "lru-stream", "srrip-stream")
+ALL_POLICIES = (
+    "lru", "bip", "srrip", "ship-pc", "lru-stream", "srrip-stream",
+    "bip-stream", "ship-pc-stream",
+)
 
 
 def non_negative_int(value):
@@ -60,8 +63,13 @@ parser.add_argument("--ignore-clean-evict", action="store_true")
 parser.add_argument("--disable-stream", action="store_true")
 args = parser.parse_args()
 
+if args.policy in ("bip-stream", "ship-pc-stream") and (
+        args.hit_feedback or args.ignore_clean_evict):
+    parser.error(f"{args.policy} supports baseline fill guidance only; "
+                 "--hit-feedback and --ignore-clean-evict are unsupported")
+
 if args.disable_stream and not args.policy.endswith("-stream"):
-    parser.error("--disable-stream requires lru-stream or srrip-stream")
+    parser.error("--disable-stream requires a *-stream policy")
 
 bin0 = args.bin0.expanduser().resolve()
 bin1 = args.bin1.expanduser().resolve()
@@ -86,17 +94,27 @@ else:
     if args.policy == "lru-stream":
         from m5.objects import StreamLRURP
         policy_class = StreamLRURP
-    else:
+    elif args.policy == "srrip-stream":
         from m5.objects import StreamSRRIPRP
         policy_class = StreamSRRIPRP
-    llc_policy = policy_class(
+    elif args.policy == "bip-stream":
+        from m5.objects import StreamBIPRP
+        policy_class = StreamBIPRP
+    else:
+        from m5.objects import StreamSHiPPCRP
+        policy_class = StreamSHiPPCRP
+    policy_options = dict(
         stream_block_bytes=64,
         stream_entries=args.stream_entries,
         stream_confidence=args.stream_confidence,
-        stream_hit_feedback=args.hit_feedback,
-        stream_ignore_clean_evict=args.ignore_clean_evict,
         stream_enabled=not args.disable_stream,
     )
+    if args.policy in ("lru-stream", "srrip-stream"):
+        policy_options.update(
+            stream_hit_feedback=args.hit_feedback,
+            stream_ignore_clean_evict=args.ignore_clean_evict,
+        )
+    llc_policy = policy_class(**policy_options)
 
 use_ff = args.fast_forward > 0
 

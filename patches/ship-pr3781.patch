@@ -1,0 +1,20 @@
+--- a/src/mem/cache/replacement_policies/ship_rp.cc
++++ b/src/mem/cache/replacement_policies/ship_rp.cc
+@@ -83,7 +83,7 @@
+ 
+     // The predictor is detrained when an entry that has not been re-
+     // referenced since insertion is invalidated
+-    if (casted_replacement_data->wasReReferenced()) {
++    if (!casted_replacement_data->wasReReferenced()) {
+         SHCT[casted_replacement_data->getSignature()]--;
+     }
+ 
+@@ -99,7 +99,7 @@
+ 
+     // When a hit happens the SHCT entry indexed by the signature is
+     // incremented
+-    SHCT[getSignature(pkt)]++;
++    SHCT[casted_replacement_data->getSignature()]++;
+     casted_replacement_data->setReReferenced();
+ 
+     // This was a hit; update replacement data accordingly

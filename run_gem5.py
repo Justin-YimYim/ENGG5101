@@ -1,6 +1,6 @@
 """單核心 gem5 SE：比較 microbenchmark 與 SPEC 等應用在多種 LLC 替換策略下的表現。
 
-支援策略：lru, bip, srrip, ship-pc, lru-stream, srrip-stream。
+支援策略：lru, bip, srrip, ship-pc, lru-stream, srrip-stream, bip-stream, ship-pc-stream。
 支援模式：
   1. Whole-program 或內建 GEM5_ROI（預設：--fast-forward 0 --warmup-insts 0 --max-insts 0）。
   2. Fast-forward (X86AtomicSimpleCPU) + Warmup (X86O3CPU) + 固定指令數 ROI 視窗，
@@ -38,7 +38,10 @@ def non_negative_int(value):
     return n
 
 
-ALL_POLICIES = ("lru", "bip", "srrip", "ship-pc", "lru-stream", "srrip-stream")
+ALL_POLICIES = (
+    "lru", "bip", "srrip", "ship-pc", "lru-stream", "srrip-stream",
+    "bip-stream", "ship-pc-stream",
+)
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--benchmark", required=True,
@@ -74,8 +77,13 @@ parser.add_argument("--disable-stream", action="store_true",
 parser.add_argument("--max-ticks", type=positive_ticks, default=m5.MaxTick)
 args = parser.parse_args()
 
+if args.policy in ("bip-stream", "ship-pc-stream") and (
+        args.hit_feedback or args.ignore_clean_evict):
+    parser.error(f"{args.policy} supports baseline fill guidance only; "
+                 "--hit-feedback and --ignore-clean-evict are unsupported")
+
 if args.disable_stream and not args.policy.endswith("-stream"):
-    parser.error("--disable-stream requires lru-stream or srrip-stream")
+    parser.error("--disable-stream requires a *-stream policy")
 
 binary = args.binary or Path(__file__).resolve().parent / "microbenchmarks" / args.benchmark
 binary = binary.expanduser().resolve()
@@ -96,21 +104,33 @@ else:
         if args.policy == "lru-stream":
             from m5.objects import StreamLRURP
             policy_class = StreamLRURP
-        else:
+        elif args.policy == "srrip-stream":
             from m5.objects import StreamSRRIPRP
             policy_class = StreamSRRIPRP
+        elif args.policy == "bip-stream":
+            from m5.objects import StreamBIPRP
+            policy_class = StreamBIPRP
+        else:
+            from m5.objects import StreamSHiPPCRP
+            policy_class = StreamSHiPPCRP
     except ImportError as error:
         parser.error(
             f"{args.policy} is unavailable: register stream-policies/"
             "StreamPolicies.py and its C++ sources in gem5's build, rebuild "
             f"build/X86/gem5.opt, then retry ({error})"
         )
-    llc_policy = policy_class(stream_block_bytes=64,
-                              stream_entries=args.stream_entries,
-                              stream_confidence=args.stream_confidence,
-                              stream_hit_feedback=args.hit_feedback,
-                              stream_ignore_clean_evict=args.ignore_clean_evict,
-                              stream_enabled=not args.disable_stream)
+    policy_options = dict(
+        stream_block_bytes=64,
+        stream_entries=args.stream_entries,
+        stream_confidence=args.stream_confidence,
+        stream_enabled=not args.disable_stream,
+    )
+    if args.policy in ("lru-stream", "srrip-stream"):
+        policy_options.update(
+            stream_hit_feedback=args.hit_feedback,
+            stream_ignore_clean_evict=args.ignore_clean_evict,
+        )
+    llc_policy = policy_class(**policy_options)
 
 use_ff = args.fast_forward > 0
 

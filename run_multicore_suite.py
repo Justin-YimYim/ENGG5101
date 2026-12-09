@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Run 2-core shared-LLC SPEC CPU2017 multi-programmed mixes in parallel."""
 
+import argparse
 import concurrent.futures
 import csv
 import datetime
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -68,6 +70,20 @@ POLICIES = [
 ]
 
 
+# Keep the historical default panel; the new fill-only variants are opt-in.
+OPTIONAL_POLICIES = [
+    ("bip-stream", "bip-stream", []),
+    ("ship-pc-stream", "ship-pc-stream", []),
+]
+
+
+def positive_jobs(value):
+    n = int(value)
+    if n <= 0:
+        raise argparse.ArgumentTypeError("jobs must be positive")
+    return n
+
+
 def prep_cwd(bench_name: str, dest: Path):
     dest.mkdir(parents=True, exist_ok=True)
     for src_dir in SPEC_DEFS[bench_name]["input_dirs"]:
@@ -85,8 +101,10 @@ def prep_cwd(bench_name: str, dest: Path):
 def parse_stats(stats_path: Path):
     text = stats_path.read_text(encoding="utf-8", errors="replace")
     # Take the last Begin/End Simulation Statistics block (ROI)
-    blocks = re.split(r"-+ Begin Simulation Statistics -+", text)
-    roi = blocks[-1] if len(blocks) > 1 else text
+    blocks = re.split(r"-+[ \t]+Begin Simulation Statistics[ \t]+-+", text)
+    if len(blocks) < 2 or not re.search(r"-+[ \t]+End Simulation Statistics[ \t]+-+", blocks[-1]):
+        raise ValueError("missing or incomplete final ROI statistics block")
+    roi = blocks[-1]
     vals = {}
     for line in roi.splitlines():
         line = line.strip()
@@ -99,6 +117,40 @@ def parse_stats(stats_path: Path):
             except ValueError:
                 pass
     return vals
+
+
+def validated_stats(results, mixes, policies):
+    """Require complete selected ROIs and SRRIP references before summarizing."""
+    cases = {(mix["name"], label): (rc, run_dir)
+             for mix, label, rc, run_dir in results}
+    parsed = {}
+    for mix in mixes:
+        for label, _, _ in policies:
+            case = (mix["name"], label)
+            try:
+                if case not in cases:
+                    raise ValueError("missing worker result")
+                rc, run_dir = cases[case]
+                if rc != 0:
+                    raise ValueError(f"worker failed (exit {rc})")
+                stats = parse_stats(run_dir / "stats.txt")
+                required = {"simTicks": 0}
+                for core in range(2):
+                    prefix = f"system.switch_cpu{core}."
+                    required.update({prefix + "commitStats0.numInsts": mix["roi"],
+                                     prefix + "numCycles": 0, prefix + "ipc": 0})
+                for key, minimum in required.items():
+                    value = stats.get(key)
+                    if (value is None or not math.isfinite(value) or
+                            (value < minimum if minimum else value <= 0)):
+                        constraint = f">= {minimum}" if minimum else "> 0"
+                        raise ValueError(f"{key} must be finite and {constraint}; got {value!r}")
+            except (OSError, ValueError) as error:
+                raise ValueError(f"{case[0]} / {label}: {error}") from error
+            parsed[case] = stats
+        if (mix["name"], "srrip") not in parsed:
+            raise ValueError(f"{mix['name']} / srrip: missing reference")
+    return parsed
 
 
 def run_one(mix, pol_label, pol_name, extra_flags, out_root: Path, cwd_root: Path):
@@ -149,6 +201,26 @@ def run_one(mix, pol_label, pol_name, extra_flags, out_root: Path, cwd_root: Pat
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    choices = {p[0]: p for p in POLICIES + OPTIONAL_POLICIES}
+    parser.add_argument("--policies", nargs="+", choices=choices,
+                        default=[p[0] for p in POLICIES],
+                        help="selected policy labels (default: original seven-policy panel)")
+    parser.add_argument("--jobs", type=positive_jobs, default=12)
+    parser.add_argument("--dry-run", action="store_true",
+                        help="print selected cases without creating output or running gem5")
+    args = parser.parse_args()
+    policies = [choices[label] for label in dict.fromkeys(args.policies)]
+    tasks = [(m, pl, pn, ef) for m in MIXES for (pl, pn, ef) in policies]
+    if args.dry_run:
+        for mix, label, name, flags in tasks:
+            print(f"{mix['name']} / {label}: --policy {name} {' '.join(flags)} "
+                  f"--fast-forward {mix['ff']} --warmup-insts {mix['warmup']} "
+                  f"--max-insts {mix['roi']} --seed 1")
+        print(f"Selected {len(tasks)} cases; jobs={args.jobs}; dry run only.")
+        return
+    if "srrip" not in args.policies:
+        parser.error("non-dry-run --policies must include srrip for normalized summaries")
     ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out_root = ROOT / "results" / f"multicore-2c-{ts}"
     cwd_root = ROOT / ".work/spec2017/mc_cwds"
@@ -159,15 +231,14 @@ def main():
         "run_id": out_root.name,
         "architecture": "2-core X86O3CPU @ 2GHz, private 32KiB 8-way L1I/L1D (LRU), shared 256KiB 8-way L2 LLC (20-cyc, 32 MSHRs), 4GiB DDR3_1600_8x8, seed=1",
         "mixes": MIXES,
-        "policies": [p[0] for p in POLICIES],
+        "policies": [p[0] for p in policies],
     }
     (out_root / "metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
-    tasks = [(m, pl, pn, ef) for m in MIXES for (pl, pn, ef) in POLICIES]
-    print(f"Launching {len(tasks)} 2-core shared-LLC SPEC2017 runs in {out_root} (max_workers=12)...", flush=True)
+    print(f"Launching {len(tasks)} 2-core shared-LLC SPEC2017 runs in {out_root} (max_workers={args.jobs})...", flush=True)
 
     results = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as ex:
         futs = [ex.submit(run_one, m, pl, pn, ef, out_root, cwd_root) for (m, pl, pn, ef) in tasks]
         for fut in concurrent.futures.as_completed(futs):
             results.append(fut.result())
@@ -175,41 +246,34 @@ def main():
     shutil.rmtree(cwd_root, ignore_errors=True)
 
     # Parse and summarize all runs
+    try:
+        parsed = validated_stats(results, MIXES, policies)
+    except ValueError as error:
+        parser.exit(1, f"error: cannot summarize: {error}; raw outputs preserved in {out_root}\n")
     rows = []
-    srrip_ref = {}
-    parsed = {}
-    for mix, pol_label, rc, run_dir in results:
-        if rc != 0 or not (run_dir / "stats.txt").is_file():
-            continue
-        s = parse_stats(run_dir / "stats.txt")
-        parsed[(mix["name"], pol_label)] = s
-        if pol_label == "srrip":
-            srrip_ref[mix["name"]] = s
 
     for mix in MIXES:
         mname = mix["name"]
         b0_solo = SPEC_DEFS[mix["c0"]]["solo_srrip_ipc"]
         b1_solo = SPEC_DEFS[mix["c1"]]["solo_srrip_ipc"]
-        ref = srrip_ref.get(mname, {})
-        ref_ipc0 = ref.get("system.switch_cpu0.ipc", 0.0)
-        ref_ipc1 = ref.get("system.switch_cpu1.ipc", 0.0)
-        ref_ws = (ref_ipc0 / b0_solo + ref_ipc1 / b1_solo) if ref_ipc0 and ref_ipc1 else 0.0
+        ref = parsed[(mname, "srrip")]
+        ref_ipc0 = ref["system.switch_cpu0.ipc"]
+        ref_ipc1 = ref["system.switch_cpu1.ipc"]
+        ref_ws = ref_ipc0 / b0_solo + ref_ipc1 / b1_solo
         ref_sum = ref_ipc0 + ref_ipc1
 
-        for pol_label, _, _ in POLICIES:
-            s = parsed.get((mname, pol_label))
-            if not s:
-                continue
+        for pol_label, _, _ in policies:
+            s = parsed[(mname, pol_label)]
             ipc0 = s.get("system.switch_cpu0.ipc", 0.0)
             ipc1 = s.get("system.switch_cpu1.ipc", 0.0)
             insts0 = s.get("system.switch_cpu0.commitStats0.numInsts", 0.0)
             insts1 = s.get("system.switch_cpu1.commitStats0.numInsts", 0.0)
             ws = ipc0 / b0_solo + ipc1 / b1_solo
             sum_ipc = ipc0 + ipc1
-            ws_norm = ws / ref_ws if ref_ws else 0.0
-            sum_norm = sum_ipc / ref_sum if ref_sum else 0.0
-            c0_norm = ipc0 / ref_ipc0 if ref_ipc0 else 0.0
-            c1_norm = ipc1 / ref_ipc1 if ref_ipc1 else 0.0
+            ws_norm = ws / ref_ws
+            sum_norm = sum_ipc / ref_sum
+            c0_norm = ipc0 / ref_ipc0
+            c1_norm = ipc1 / ref_ipc1
 
             c0_hits = s.get("system.llc.demandHits::switch_cpu0.data", 0.0) + s.get("system.llc.demandHits::switch_cpu0.inst", 0.0)
             c0_miss = s.get("system.llc.demandMisses::switch_cpu0.data", 0.0) + s.get("system.llc.demandMisses::switch_cpu0.inst", 0.0)
@@ -226,6 +290,7 @@ def main():
             rp_prefix = "system.llc.replacement_policy.stream."
             trained = s.get(rp_prefix + "trainedFills", "")
             overrides = s.get(rp_prefix + "streamOverrides", "")
+            changes = s.get(rp_prefix + "actualInsertionChanges", "")
             collisions = s.get(rp_prefix + "collisions", "")
             vetoed = s.get(rp_prefix + "hitVetoedFills", "")
 
@@ -256,6 +321,7 @@ def main():
                 "mem_bytes_written": int(mem_w),
                 "trainedFills": int(trained) if trained != "" else "",
                 "streamOverrides": int(overrides) if overrides != "" else "",
+                "actualInsertionChanges": int(changes) if changes != "" else "",
                 "collisions": int(collisions) if collisions != "" else "",
                 "hitFeedbackVetoed": int(vetoed) if vetoed != "" else "",
             })
