@@ -34,7 +34,7 @@ class SuiteTest(unittest.TestCase):
             self.suite.main()
         return output.getvalue()
 
-    def test_default_panel_and_original_mix_windows(self):
+    def test_default_panel_and_saved_run_mix_windows(self):
         output = self.dry_run()
         labels = ['lru', 'bip', 'srrip', 'ship-pc', 'lru-stream',
                   'srrip-stream', 'srrip-stream-hf']
@@ -46,7 +46,7 @@ class SuiteTest(unittest.TestCase):
         self.assertEqual([(m['name'], m['ff'], m['warmup'], m['roi']) for m in self.suite.MIXES], [
             ('lbm+omnetpp', 150_000_000, 5_000_000, 20_000_000),
             ('lbm+mcf', 500_000_000, 5_000_000, 20_000_000),
-            ('lbm+xz', 150_000_000, 5_000_000, 20_000_000)])
+            ('lbm+xz', 160_000_000, 5_000_000, 20_000_000)])
 
     def test_opt_in_selection_and_jobs(self):
         output = self.dry_run('--policies', 'bip-stream', 'ship-pc-stream', '--jobs', '1')

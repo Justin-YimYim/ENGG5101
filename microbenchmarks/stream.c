@@ -8,7 +8,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#ifdef GEM5_ROI
+#if defined(GEM5_WORK_ROI) && defined(GEM5_ROI)
+#error "Select only one ROI protocol"
+#endif
+#if defined(GEM5_WORK_ROI)
+#include <unistd.h>
+#include <gem5/m5ops.h>
+#define ROI_BEGIN() m5_work_begin(getpid() - 100, 0)
+#define ROI_END() m5_work_end(getpid() - 100, 0)
+#elif defined(GEM5_ROI)
 #include <gem5/m5ops.h>
 #define ROI_BEGIN() m5_reset_stats(0, 0)
 #define ROI_END() m5_dump_stats(0, 0)

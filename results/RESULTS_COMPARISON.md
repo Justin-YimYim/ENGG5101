@@ -2,6 +2,11 @@
 
 Prepared 2026-12-09 (UTC). Documentation-only reconciliation; no new simulations.
 
+Configuration update: the suite's `lbm+xz` fast-forward
+is now 160M to match the saved actual run. The 150M source versus 160M saved-run
+discrepancy was present at `5ad0da8` and is now resolved. Numerical tables remain
+historical results; no simulations were rerun for this update.
+
 ## 1. What is being compared?
 
 **The broad trends are consistent, but the numerical values are not an exact reproduction. These are different execution cohorts, not a controlled SHiP-patch A/B.**
@@ -145,7 +150,7 @@ The retained HF-only row has **6,382 misses versus 20,729** for historical fill-
 | SHiP implementation | The local build applies two corrections: dead/unreused lines receive negative training; hits credit the stored insertion signature rather than the current hit PC. The historical executable's patch state is unverified. | These semantics can affect learning, but neither the isolated performance effect nor its share of the cohort difference has been measured. |
 | Algorithm/configuration cohort | The local 240-cell panel predates the main-branch HF/two-core integration. Single-core kernel ROIs, fixed-window SPEC and shared-LLC two-core runs are different experiments. | Do not pool these rows or treat HF-only and SHiP+SG as interchangeable methods. |
 | Checked hardware control | The mixed SRRIP configs match in cache line size, 2 GHz clock, 512 MiB address range, LLC size/associativity/latencies and 16 MSHRs. | These checked geometry fields are not the cause of that control's difference; matching them does not establish identical binaries, PCs, warm state or entire configurations. |
-| Recorded versus default window | Saved `lbm+xz` metadata and run log say **160M** fast-forward; the suite source retained by the current branch says **150M**. | Running current suite defaults is not an exact replay of the historical table. This is a separate multicore reproducibility issue, not an explanation of the earlier single-core micro differences. |
+| Recorded versus default window | Saved `lbm+xz` metadata and run log say **160M** fast-forward; the suite source at `5ad0da8` said **150M**. The source now uses **160M**. | This window discrepancy is resolved; matching the window alone does not establish an exact replay of the historical table. It was a separate multicore reproducibility issue, not an explanation of the earlier single-core micro differences. |
 
 ### Plausible mechanisms, not established causes
 
@@ -161,7 +166,7 @@ None of these mechanisms has been isolated as the explanation for the observed c
 - The local eight-policy comparisons are internally paired and retain negative outcomes. They do not establish cross-machine reproduction, patch-only causality, general application superiority or performance of the newly integrated main-based implementation.
 - Do not replace only the historical SHiP bar in an old figure with a local value, mix single-core and Weighted Speedup denominators, or describe missing local SPEC results as ties/zero gains.
 
-**Recommended next action: reproduce one unchanged baseline using shared, identical runtime and guest executables with matched inputs, seed, paths/argv/environment, resolved config and ROI/warm state on both machines.** Resolve the 150M/160M window discrepancy before historical two-core replay. Only after that gate should a patch-only A/B change just the two SHiP training lines; existing results should remain separate and preserved.
+**Recommended next action: reproduce one unchanged baseline using shared, identical runtime and guest executables with matched inputs, seed, paths/argv/environment, resolved config and ROI/warm state on both machines.** The 150M/160M window discrepancy is now resolved by the explicit 160M configuration decision; historical two-core replay still requires the other controls above. Only after that gate should a patch-only A/B change just the two SHiP training lines; existing results should remain separate and preserved.
 
 ## 7. Sources, arithmetic and availability
 

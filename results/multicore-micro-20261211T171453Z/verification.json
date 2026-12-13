@@ -1,0 +1,294 @@
+{
+  "status": "accepted",
+  "checked_utc": "2026-12-11T17:43:17.494903+00:00",
+  "coverage": {
+    "total": 57,
+    "primary": 51,
+    "solo": 3,
+    "diagnostic": 3,
+    "missing": 0,
+    "failed": 0
+  },
+  "methods": [
+    "independent regex raw ROI parser",
+    "all CSV numeric fields independently reconstructed",
+    "strict marker/ROI/config gates replayed",
+    "extra effective BIP/SHiP parameter checks",
+    "exact source and guest-binary byte comparisons",
+    "all finite scientific SRRIP counters compared across seeds"
+  ],
+  "solo_IPC": {
+    "stream": 0.21991727415881424,
+    "mixed": 0.32762879522511457,
+    "cyclic": 0.9998368267604113
+  },
+  "paired": [
+    {
+      "mix": "stream+mixed",
+      "policy": "lru-stream",
+      "baseline": "lru",
+      "n": 1,
+      "ratios": [
+        1.0708098334952545
+      ],
+      "gm": 1.0708098334952545,
+      "minimum": 1.0708098334952545,
+      "maximum": 1.0708098334952545,
+      "gain_pct": 7.080983349525449
+    },
+    {
+      "mix": "stream+mixed",
+      "policy": "srrip-stream",
+      "baseline": "srrip",
+      "n": 1,
+      "ratios": [
+        1.040381044233746
+      ],
+      "gm": 1.040381044233746,
+      "minimum": 1.040381044233746,
+      "maximum": 1.040381044233746,
+      "gain_pct": 4.0381044233746
+    },
+    {
+      "mix": "stream+mixed",
+      "policy": "bip-stream",
+      "baseline": "bip",
+      "n": 5,
+      "ratios": [
+        1.026045095214711,
+        1.0282508211214265,
+        1.0319016284187223,
+        1.0298347661119853,
+        1.0284165856229828
+      ],
+      "gm": 1.0288879632044912,
+      "minimum": 1.026045095214711,
+      "maximum": 1.0319016284187223,
+      "gain_pct": 2.8887963204491163
+    },
+    {
+      "mix": "stream+mixed",
+      "policy": "ship-pc-stream",
+      "baseline": "ship-pc",
+      "n": 1,
+      "ratios": [
+        1.0549683895833328
+      ],
+      "gm": 1.0549683895833328,
+      "minimum": 1.0549683895833328,
+      "maximum": 1.0549683895833328,
+      "gain_pct": 5.496838958333283
+    },
+    {
+      "mix": "stream+cyclic",
+      "policy": "lru-stream",
+      "baseline": "lru",
+      "n": 1,
+      "ratios": [
+        1.6976906653805819
+      ],
+      "gm": 1.6976906653805819,
+      "minimum": 1.6976906653805819,
+      "maximum": 1.6976906653805819,
+      "gain_pct": 69.76906653805818
+    },
+    {
+      "mix": "stream+cyclic",
+      "policy": "srrip-stream",
+      "baseline": "srrip",
+      "n": 1,
+      "ratios": [
+        1.001828758272444
+      ],
+      "gm": 1.001828758272444,
+      "minimum": 1.001828758272444,
+      "maximum": 1.001828758272444,
+      "gain_pct": 0.18287582724441087
+    },
+    {
+      "mix": "stream+cyclic",
+      "policy": "bip-stream",
+      "baseline": "bip",
+      "n": 5,
+      "ratios": [
+        1.0031632909839727,
+        1.003331605701394,
+        1.0031042797816283,
+        1.0032382560166613,
+        1.003259500874295
+      ],
+      "gm": 1.003219383586046,
+      "minimum": 1.0031042797816283,
+      "maximum": 1.003331605701394,
+      "gain_pct": 0.32193835860458986
+    },
+    {
+      "mix": "stream+cyclic",
+      "policy": "ship-pc-stream",
+      "baseline": "ship-pc",
+      "n": 1,
+      "ratios": [
+        1.001590759338103
+      ],
+      "gm": 1.001590759338103,
+      "minimum": 1.001590759338103,
+      "maximum": 1.001590759338103,
+      "gain_pct": 0.15907593381030427
+    },
+    {
+      "mix": "mixed+mixed",
+      "policy": "lru-stream",
+      "baseline": "lru",
+      "n": 1,
+      "ratios": [
+        1.0056525859418648
+      ],
+      "gm": 1.0056525859418648,
+      "minimum": 1.0056525859418648,
+      "maximum": 1.0056525859418648,
+      "gain_pct": 0.5652585941864796
+    },
+    {
+      "mix": "mixed+mixed",
+      "policy": "srrip-stream",
+      "baseline": "srrip",
+      "n": 1,
+      "ratios": [
+        1.0450453622039029
+      ],
+      "gm": 1.0450453622039029,
+      "minimum": 1.0450453622039029,
+      "maximum": 1.0450453622039029,
+      "gain_pct": 4.504536220390287
+    },
+    {
+      "mix": "mixed+mixed",
+      "policy": "bip-stream",
+      "baseline": "bip",
+      "n": 5,
+      "ratios": [
+        1.0259715724482417,
+        1.02730853505741,
+        1.043984510641602,
+        1.0348976315826608,
+        1.0263797550369733
+      ],
+      "gm": 1.0316850798379864,
+      "minimum": 1.0259715724482417,
+      "maximum": 1.043984510641602,
+      "gain_pct": 3.1685079837986407
+    },
+    {
+      "mix": "mixed+mixed",
+      "policy": "ship-pc-stream",
+      "baseline": "ship-pc",
+      "n": 1,
+      "ratios": [
+        1.0480786411871454
+      ],
+      "gm": 1.0480786411871454,
+      "minimum": 1.0480786411871454,
+      "maximum": 1.0480786411871454,
+      "gain_pct": 4.807864118714544
+    }
+  ],
+  "hf": [
+    {
+      "mix": "stream+mixed",
+      "ratio": 1.0030602719841537,
+      "gain_pct": 0.3060271984153706
+    },
+    {
+      "mix": "stream+cyclic",
+      "ratio": 0.999904510406384,
+      "gain_pct": -0.009548959361604936
+    },
+    {
+      "mix": "mixed+mixed",
+      "ratio": 0.9922222432673662,
+      "gain_pct": -0.7777756732633812
+    }
+  ],
+  "rankings": [
+    {
+      "mix": "stream+mixed",
+      "policy_gm_WS": {
+        "lru": 1.7568815782875558,
+        "bip": 1.813677562008118,
+        "srrip": 1.8071260673184832,
+        "ship-pc": 1.7755390712463268,
+        "lru-stream": 1.8812860703169774,
+        "srrip-stream": 1.8800997049788264,
+        "srrip-stream-hf": 1.8858533214333888,
+        "bip-stream": 1.8660710126842197,
+        "ship-pc-stream": 1.8731375946350237
+      },
+      "best_nonstream": "bip",
+      "lru_stream_vs_best": 1.0372770274744991
+    },
+    {
+      "mix": "stream+cyclic",
+      "policy_gm_WS": {
+        "lru": 1.1665289372105594,
+        "bip": 1.9867223336829587,
+        "srrip": 1.9912930631555503,
+        "ship-pc": 1.9912160676624742,
+        "lru-stream": 1.9804052875986975,
+        "srrip-stream": 1.9949346568176565,
+        "srrip-stream-hf": 1.9947441613179864,
+        "bip-stream": 1.9931183549540483,
+        "ship-pc-stream": 1.9943836132162889
+      },
+      "best_nonstream": "srrip",
+      "lru_stream_vs_best": 0.9945323088005945
+    },
+    {
+      "mix": "mixed+mixed",
+      "policy_gm_WS": {
+        "lru": 1.8316867807964714,
+        "bip": 2.0884350906936975,
+        "srrip": 1.8061199752935995,
+        "ship-pc": 2.0387251309328405,
+        "lru-stream": 1.8420405477435011,
+        "srrip-stream": 1.8874773037644037,
+        "srrip-stream-hf": 1.8727969644573565,
+        "bip-stream": 2.1546073232787797,
+        "ship-pc-stream": 2.136744264982177
+      },
+      "best_nonstream": "bip",
+      "lru_stream_vs_best": 0.8820195350824365
+    }
+  ],
+  "determinism": [
+    {
+      "mix": "stream+mixed",
+      "exact_equal_finite_counters": 3023
+    },
+    {
+      "mix": "stream+cyclic",
+      "exact_equal_finite_counters": 2912
+    },
+    {
+      "mix": "mixed+mixed",
+      "exact_equal_finite_counters": 3145
+    }
+  ],
+  "full_stage_wall_seconds": 1248.025642,
+  "total_cell_host_seconds": 4234.508166159503,
+  "partial_missing_fields": {
+    "c0_llc_misses": 1,
+    "mem_bytes_read": 1,
+    "mem_bytes_written": 42,
+    "actualInsertionChanges": 30
+  },
+  "caveats": [
+    "new repeated synthetic microbenchmark cohort, not SPEC or historical reproduction",
+    "both-ready is not simultaneous kernel entry; first core advances while waiting",
+    "faster core continues beyond its quota; per-core windows are not identical instruction traces across policies",
+    "five BIP seeds describe insertion randomness, not independent workload populations",
+    "blank optional CSV counters remain blank when the raw stat is absent/suppressed; no fabricated zeros",
+    "no area/energy or detector latency overhead model established by this evaluation",
+    "initial serializer-validation failure is preserved separately and excluded from accepted57"
+  ],
+  "source": "metadata.json + source/ + per-case receipt.json/config.json/run.log/stats.txt"
+}

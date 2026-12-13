@@ -64,22 +64,23 @@ The suite defaults to its original seven-policy panel. `--policies` selects an
 explicit subset; actual runs require `srrip` for normalized summaries.
 `--dry-run` prints cases without creating run output, building or executing.
 Failed, missing or incomplete selected ROIs stop summaries and preserve raw output.
-Hardware, seed, mixes, FF/warmup/ROI windows and the two-core completion protocol
-remain unchanged; the faster core continues interference until both finish.
-The suite's lbm+xz FF remains 150M, while saved metadata/logs use 160M: this is
-an unresolved reproduction mismatch. Hard-coded solo SRRIP IPCs are historical
+The suite's lbm+xz FF is now 160M, matching the saved
+actual run's metadata/logs. Other mixes, FF windows, hardware, seed, warmup/ROI
+windows and the two-core completion protocol remain unchanged; the faster core
+continues interference until both finish. Hard-coded solo SRRIP IPCs are historical
 reference constants; configuration/window parity with new runs is unverified.
 
 Non-build checks (overlay fixtures stay under `.work/publish`; ROI fixtures use temp dirs):
 
 ```bash
 bash -n setup_and_run.sh
+mkdir -p .work/publish/non-spec
 PYTHONPYCACHEPREFIX="$PWD/.work/publish/pycache" \
   python3 -m unittest discover -s tests -p 'test_*.py'
 git diff --check
 ```
 
-Local integration verification passed: 19 stdlib tests, 8 production C++ GTests,
+The earlier integration checks passed: 19 stdlib tests, 8 production C++ GTests,
 16 single-/two-core simulator smokes, and 8 real unsupported-flag rejection checks.
 All compared scientific counters matched in four disabled-guidance/base pairs.
 The simulator and GTests were built in the existing
@@ -93,3 +94,146 @@ The SPEC suite retains its original asset/runtime paths and historical solo IPCs
 those prerequisites must be aligned before a scientific run. No new SPEC results,
 patch-only performance A/B, cross-machine parity or N-core acceptance is claimed.
 Previously saved results remain historical and are not new-integration evidence.
+
+### Opt-in two-core micro study
+
+Review the [results](results/multicore-micro-20261211T171453Z/REPORT.md),
+[paired gains](results/multicore-micro-20261211T171453Z/paired-ws.png),
+[per-case counters](results/multicore-micro-20261211T171453Z/summary.csv) and
+[verification summary](results/multicore-micro-20261211T171453Z/verification.json).
+These are 57 synthetic-workload simulations, not SPEC results. The summaries
+can be inspected without gem5. Machine-specific logs, build snapshots and raw
+simulation directories are not included. To reproduce the study, use a fresh
+output path and run the stages below rather than resuming the published summary.
+
+`run_multicore_suite.py --suite micro` uses the existing single/dual runners.
+Its fixed mixes are core0/core1 `stream+mixed`, `stream+cyclic`, `mixed+mixed`.
+Arguments are respectively `4096 100000`, `128 4096 512 100000`, and
+`512 192 100000`. These long repetitions keep both kernels active until the
+sample window ends; these runs stop early and do not produce whole-program
+checksums. Kernel sizes and access loops are unchanged. Separate short native
+checks validate checksums and argument rejection.
+
+Build the microbenchmarks once on a host with GCC 13.3:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 run_multicore_suite.py --suite micro --build-micro
+```
+
+This refuses an existing `.work/bin/multicore` directory. It builds three
+`*-native` and three `*-work` static binaries with `-std=c11 -O2
+-fno-unroll-loops -fno-tree-vectorize -static`; marker builds additionally use
+`-DGEM5_WORK_ROI`, `.work/gem5/include`, and the bundled
+`util/m5/src/abi/x86/m5op.S`. No libm5 archive, simulator rebuild, or automatic
+resume rebuild is involved. Compiler version, exact commands, smoke outputs,
+source/header/assembly and binary snapshots are retained in
+`.work/publish/non-spec/build-*/`; the binary directory holds a build receipt.
+Existing `.work/bin/roi` binaries are preserved.
+
+`GEM5_WORK_ROI` calls `m5_work_begin(getpid()-100,0)` and the matching work end.
+It is distinct from the historical `GEM5_ROI` stats reset/dump macros; builds
+without the new flag retain their original behavior. Both runners accept
+`--work-begin-roi` only with explicit `--fast-forward 0` and positive warm/ROI
+quotas. The solo process has pid 100, the dual processes pid 100/101. Atomic
+CPUs run through initialization until each required workbegin ID occurs
+exactly once. The first core continues its kernel while waiting: this is
+**both-ready gating**, not simultaneous entry or a guest barrier. Events log
+IDs, ticks and per-core committed instruction-stop counts. Unexpected IDs,
+duplicates, workend, workload exit, or tick limits fail the cell.
+
+After all markers, all CPUs switch to O3. Each warms for at least 1M
+instructions; one explicit stats reset follows completion by every core.
+Measurement continues until every core reaches at least 5M instructions; the
+faster core stays active, and its overshoot is retained. O3's gem5
+`totalInsts`/instruction-stop counters exclude NOP/prefetch; validation matches
+them against raw `commitStats0.numInstsNotNOP`. Inclusive committed counts,
+cycles and IPC are also retained, with IPC derived from raw
+`commitStats0.numInsts / numCycles`. The conservative stop quotas guarantee
+the inclusive instruction minimum. Any marker/exit during warmup or ROI fails.
+No guest stats operations occur in this mode. Duplicate final atexit dumps
+are accepted only when the selected complete last block matches the logged
+ROI tick range and committed counts.
+
+Hardware matches the historical dual runner: two X86O3CPU at 2GHz, private
+32KiB 8-way LRU L1I/D, shared 256KiB 8-way LLC with 20-cycle latency and 32
+MSHRs, 64B lines, 4GiB DDR3_1600_8x8, no prefetchers. Solo SRRIP references
+use the same settings, including explicit `--llc-mshrs 32` and `--mem-size
+4GiB`. The single runner's default remains 16 LLC MSHRs.
+
+The full finite plan has 57 cells in seed-major submission order: 51 dual
+policy cells, three unique solo SRRIP seed-0 references, and three dual SRRIP
+seed-1 determinism checks. The nine-policy panel is the historical seven plus
+`bip-stream` and `ship-pc-stream`. BIP and BIP-stream each use seeds 0–4;
+the other seven use seed 0. There are no extra seeds or policy selection in
+micro mode. The default SPEC panel, paths, call signatures, and
+lbm+xz 160M window remain intact.
+
+Inspect commands without writes, compilation, or processes:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 run_multicore_suite.py --suite micro --dry-run
+PYTHONDONTWRITEBYTECODE=1 python3 run_multicore_suite.py --dry-run
+```
+
+The simulator needs the existing dependency image; do not install host
+libraries. The following commands run the study inside the image.
+Mount at the same absolute path so build receipts, snapshots, commands and
+resume identity agree. Enter the already available image without downloads:
+
+```bash
+docker run --rm -it --pull never --network none \
+  --user "$(id -u):$(id -g)" --volume "$PWD:$PWD" --workdir "$PWD" \
+  ghcr.io/gem5/ubuntu-24.04_all-dependencies:v26-0 /bin/bash
+```
+
+Then, inside that image (choose a new root once and retain it across stages):
+
+```bash
+export PYTHONDONTWRITEBYTECODE=1
+micro_output="$PWD/results/multicore-micro-replication"
+/usr/bin/python3 run_multicore_suite.py --suite micro --stage preflight \
+  --output "$micro_output" --jobs 3 --timeout-seconds 1800
+# After checking the nine preflight cells:
+/usr/bin/python3 run_multicore_suite.py --suite micro --stage full --resume \
+  --output "$micro_output" --jobs 3 --timeout-seconds 1800
+# Recheck accepted raw artifacts and reproduce identical summaries:
+/usr/bin/python3 run_multicore_suite.py --suite micro --stage report \
+  --output "$micro_output" --timeout-seconds 1800
+```
+
+Preflight runs only three solos, three dual SRRIP seed-0 cells and three dual
+SRRIP seed-1 checks. It persists the **full** plan in the one `metadata.json`
+before any collection. Full reuses validated preflight cells and adds 48.
+`--resume` also resumes an interrupted full stage when all existing cell
+directories are valid terminal successes. Every existing cell is rechecked
+against raw config/stats/log, commands, immutable source bytes and build
+receipts. Missing, truncated or failed artifacts cause refusal before new
+admission; preserve that root and use a new root for a changed/retried study.
+Snapshots, metadata and raw outputs are never overwritten. Report requires
+all 57 accepted cells and writes only `summary.csv` and `REPORT.md`; existing
+identical summaries are reused, differing summaries are refused. Preflight
+does not fabricate pending CSV rows or publish a partial performance report.
+
+Micro defaults are three concurrent cells (maximum three) and 1800 seconds
+per cell; SPEC keeps 12 jobs. Only up to `jobs` futures are submitted at once.
+On failure, new admission stops and active cells drain within their timeouts;
+timeouts kill the simulator process group. Each cell keeps config/stats/log
+and a receipt with command, return code, start/elapsed time and status. Runtime
+depends on the host: the timeout envelope can exceed eight hours even at
+three jobs. The commands do not enforce an overall time limit.
+Preflight must establish marker
+ABI, real config serialization, complete ROIs, runtime and deterministic
+SRRIP behavior in the image before production acceptance.
+
+WS is the sum of shared IPC divided by matching measured solo SRRIP IPC;
+micro never uses historical SPEC solo constants. Per-seed CSV retains IPC,
+instruction counts, cycles, sumIPC, LLC misses/MPKI, total LLC hits/misses,
+memory traffic and available insertion-change/stream-override counters.
+Normalization uses same-mix shared SRRIP seed 0 and each policy's baseline;
+BIP comparisons use matched seeds. The report shows the four base/stream
+pairs separately by mix, with GM paired ratios and descriptive min/max over
+matched seeds, plus a separate HF/fill-only comparator and SRRIP seed checks.
+Seeds are not independent workloads or evidence of statistical significance;
+incompatible cohorts are not pooled. Local tests use explicitly synthetic
+fixtures plus read-only historical stats. The measured results linked above
+come from separate gem5 runs, not the test fixtures.
