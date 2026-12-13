@@ -1,0 +1,52 @@
+% Compile this figure separately with pdfLaTeX. The report uses the supplied PDF.
+\documentclass[tikz,border=1pt]{standalone}
+\usepackage{mathptmx}
+\definecolor{lru}{HTML}{89939D}
+\definecolor{bip}{HTML}{E88A29}
+\definecolor{ship}{HTML}{8B65AB}
+\definecolor{srrip}{HTML}{243F60}
+\definecolor{lrug}{HTML}{377EB8}
+\definecolor{srripg}{HTML}{168560}
+\definecolor{hf}{HTML}{C34045}
+\begin{document}
+\begin{tikzpicture}[x=1pt,y=1pt,font=\sffamily\fontsize{9}{10}\selectfont,inner sep=1pt]
+% Original experiment. Left: percent change in WS vs. SRRIP; right: Core 1 demand miss rate (%).
+\fill[srrip] (11,128) rectangle ++(7,7); \node[anchor=west] at (20,131.5) {SRRIP};
+\fill[lru] (64,128) rectangle ++(7,7); \node[anchor=west] at (73,131.5) {LRU};
+\fill[bip] (105,128) rectangle ++(7,7); \node[anchor=west] at (114,131.5) {BIP};
+\fill[ship] (143,128) rectangle ++(7,7); \node[anchor=west] at (152,131.5) {SHiP-PC};
+\fill[lrug] (205,128) rectangle ++(7,7); \node[anchor=west] at (214,131.5) {LRU+stream};
+\fill[srripg] (284,128) rectangle ++(7,7); \node[anchor=west] at (293,131.5) {SRRIP+stream};
+\fill[hf] (372,128) rectangle ++(7,7); \node[anchor=west] at (381,131.5) {SRRIP+str+HF};
+\node[font=\sffamily\bfseries\small] at (114,113) {(a) Weighted speedup change vs. SRRIP (\%)};
+\node[font=\sffamily\bfseries\small] at (363,113) {(b) Core 1 LLC demand miss rate (\%)};
+\foreach \v in {0,5,10,15,20,25}{
+  \draw[black!18] (16,{3.1*\v+15}) -- (244,{3.1*\v+15});
+  \node[anchor=east] at (14,{3.1*\v+15}) {\v};}
+\foreach \v in {0,20,40,60,80}{
+  \draw[black!18] (273,{1.08*\v+5}) -- (475,{1.08*\v+5});
+  \node[anchor=east] at (271,{1.08*\v+5}) {\v};}
+\foreach \x/\t in {44/lbm+omnetpp,101/lbm+mcf,158/lbm+xz,215/Geomean}
+  \node at (\x,-3) {\t};
+\foreach \x/\t in {306/lbm+omnetpp,374/lbm+mcf,442/lbm+xz}
+  \node at (\x,-3) {\t};
+\foreach \x/\v in {26.750/-0.995397,83.750/1.472087,140.750/0.528176,197.750/0.329795} \fill[lru] ({\x-3},15) rectangle ++(6,{3.1*\v});
+\foreach \x/\v in {33.650/11.698822,90.650/-1.939533,147.650/2.898540,204.650/4.068011} \fill[bip] ({\x-3},15) rectangle ++(6,{3.1*\v});
+\foreach \x/\v in {40.550/22.977909,97.550/0.120648,154.550/3.998536,211.550/8.590707} \fill[ship] ({\x-3},15) rectangle ++(6,{3.1*\v});
+\foreach \x/\v in {47.450/23.466269,104.450/3.293381,161.450/3.999726,218.450/9.871319} \fill[lrug] ({\x-3},15) rectangle ++(6,{3.1*\v});
+\foreach \x/\v in {54.350/24.332684,111.350/1.272961,168.350/4.055604,225.350/9.424549} \fill[srripg] ({\x-3},15) rectangle ++(6,{3.1*\v});
+\foreach \x/\v in {61.250/24.241431,118.250/1.213380,175.250/4.027504,232.250/9.366467} \fill[hf] ({\x-3},15) rectangle ++(6,{3.1*\v});
+\foreach \x/\v in {283.500/36.783334,351.500/76.299004,419.500/80.619336} \fill[srrip] ({\x-3.3},5) rectangle ++(6.6,{1.08*\v});
+\foreach \x/\v in {291.000/38.660258,359.000/75.792635,427.000/74.426269} \fill[lru] ({\x-3.3},5) rectangle ++(6.6,{1.08*\v});
+\foreach \x/\v in {298.500/19.736274,366.500/75.462305,434.500/58.094915} \fill[bip] ({\x-3.3},5) rectangle ++(6.6,{1.08*\v});
+\foreach \x/\v in {306.000/8.849652,374.000/77.836487,442.000/50.135170} \fill[ship] ({\x-3.3},5) rectangle ++(6.6,{1.08*\v});
+\foreach \x/\v in {313.500/8.315825,381.500/75.026985,449.500/49.929323} \fill[lrug] ({\x-3.3},5) rectangle ++(6.6,{1.08*\v});
+\foreach \x/\v in {321.000/8.032109,389.000/75.625116,457.000/49.467121} \fill[srripg] ({\x-3.3},5) rectangle ++(6.6,{1.08*\v});
+\foreach \x/\v in {328.500/7.966735,396.500/75.702161,464.500/49.602995} \fill[hf] ({\x-3.3},5) rectangle ++(6.6,{1.08*\v});
+\draw[black!65] (16,15) -- (244,15) (273,5) -- (475,5);
+\node[above] at (54.35,91) {24.33};
+\node[above] at (218.45,46) {9.87};
+\node[above] at (283.5,45) {36.8};
+\node[above] at (321,16) {8.0};
+\end{tikzpicture}
+\end{document}

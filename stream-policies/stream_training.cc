@@ -13,7 +13,9 @@ StreamTraining::Stats::Stats(statistics::Group *parent)
       ADD_STAT(trainedFills, statistics::units::Count::get(), "Eligible fills with PC observed"),
       ADD_STAT(tableAllocations, statistics::units::Count::get(), "Cold or collision allocations"),
       ADD_STAT(collisions, statistics::units::Count::get(), "Valid full-PC tag replacements"),
-      ADD_STAT(streamOverrides, statistics::units::Count::get(), "Stream low-priority insertions"),
+      ADD_STAT(streamOverrides, statistics::units::Count::get(), "Classified stream fills (may preserve base priority)"),
+      ADD_STAT(actualInsertionChanges, statistics::units::Count::get(),
+               "Stream fills whose insertion priority changed"),
       ADD_STAT(hitFeedbackEvents, statistics::units::Count::get(), "Eligible LLC hits updating reuse guard"),
       ADD_STAT(hitVetoedFills, statistics::units::Count::get(), "Stream fills vetoed by hit feedback"),
       ADD_STAT(cleanEvictIgnored, statistics::units::Count::get(), "CleanEvict touches skipped from promotion")

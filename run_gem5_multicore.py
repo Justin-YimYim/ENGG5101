@@ -1,7 +1,7 @@
 """Two-core shared-LLC gem5 SE runner for multi-programmed SPEC CPU2017 mixes.
 
-Supports all six LLC replacement policies:
-  lru, bip, srrip, ship-pc, lru-stream, srrip-stream
+Supports eight LLC replacement policies:
+  lru, bip, srrip, ship-pc, lru-stream, srrip-stream, bip-stream, ship-pc-stream
 plus optional --hit-feedback, --ignore-clean-evict, and --disable-stream flags.
 
 Synchronization protocol (standard multi-programmed ROI methodology):
@@ -15,8 +15,10 @@ Synchronization protocol (standard multi-programmed ROI methodology):
 """
 
 import argparse
+import json
 from pathlib import Path
 import shlex
+import sys
 
 import m5
 from m5.objects import (
@@ -26,7 +28,10 @@ from m5.objects import (
 )
 from m5.params import NULL
 
-ALL_POLICIES = ("lru", "bip", "srrip", "ship-pc", "lru-stream", "srrip-stream")
+ALL_POLICIES = (
+    "lru", "bip", "srrip", "ship-pc", "lru-stream", "srrip-stream",
+    "bip-stream", "ship-pc-stream",
+)
 
 
 def non_negative_int(value):
@@ -58,10 +63,22 @@ parser.add_argument("--stream-confidence", type=int, default=2)
 parser.add_argument("--hit-feedback", action="store_true")
 parser.add_argument("--ignore-clean-evict", action="store_true")
 parser.add_argument("--disable-stream", action="store_true")
+parser.add_argument("--work-begin-roi", action="store_true")
+parser.add_argument("--max-ticks", type=non_negative_int, default=m5.MaxTick)
 args = parser.parse_args()
 
+if args.work_begin_roi and (args.fast_forward != 0 or
+        not any(a == "--fast-forward" or a.startswith("--fast-forward=") for a in sys.argv) or
+        args.warmup_insts <= 0 or args.max_insts <= 0 or args.max_ticks <= 0):
+    parser.error("--work-begin-roi requires explicit --fast-forward 0 and positive warmup/ROI/tick quotas")
+
+if args.policy in ("bip-stream", "ship-pc-stream") and (
+        args.hit_feedback or args.ignore_clean_evict):
+    parser.error(f"{args.policy} supports baseline fill guidance only; "
+                 "--hit-feedback and --ignore-clean-evict are unsupported")
+
 if args.disable_stream and not args.policy.endswith("-stream"):
-    parser.error("--disable-stream requires lru-stream or srrip-stream")
+    parser.error("--disable-stream requires a *-stream policy")
 
 bin0 = args.bin0.expanduser().resolve()
 bin1 = args.bin1.expanduser().resolve()
@@ -86,21 +103,33 @@ else:
     if args.policy == "lru-stream":
         from m5.objects import StreamLRURP
         policy_class = StreamLRURP
-    else:
+    elif args.policy == "srrip-stream":
         from m5.objects import StreamSRRIPRP
         policy_class = StreamSRRIPRP
-    llc_policy = policy_class(
+    elif args.policy == "bip-stream":
+        from m5.objects import StreamBIPRP
+        policy_class = StreamBIPRP
+    else:
+        from m5.objects import StreamSHiPPCRP
+        policy_class = StreamSHiPPCRP
+    policy_options = dict(
         stream_block_bytes=64,
         stream_entries=args.stream_entries,
         stream_confidence=args.stream_confidence,
-        stream_hit_feedback=args.hit_feedback,
-        stream_ignore_clean_evict=args.ignore_clean_evict,
         stream_enabled=not args.disable_stream,
     )
+    if args.policy in ("lru-stream", "srrip-stream"):
+        policy_options.update(
+            stream_hit_feedback=args.hit_feedback,
+            stream_ignore_clean_evict=args.ignore_clean_evict,
+        )
+    llc_policy = policy_class(**policy_options)
 
-use_ff = args.fast_forward > 0
+use_ff = args.fast_forward > 0 or args.work_begin_roi
 
 system = System()
+if args.work_begin_roi:
+    system.exit_on_work_items = True
 system.clk_domain = SrcClockDomain(clock="2GHz", voltage_domain=VoltageDomain())
 system.mem_mode = "atomic" if use_ff else "timing"
 system.mem_ranges = [AddrRange(args.mem_size)]
@@ -167,7 +196,8 @@ for idx, (b, a, c) in enumerate(((bin0, args.args0, cwd0), (bin1, args.args1, cw
     system.cpu[idx].createThreads()
 
 if use_ff:
-    system.cpu[0].max_insts_any_thread = args.fast_forward
+    if not args.work_begin_roi:
+        system.cpu[0].max_insts_any_thread = args.fast_forward
     system.switch_cpu = [
         X86O3CPU(switched_out=True, cpu_id=i) for i in range(2)
     ]
@@ -192,6 +222,42 @@ if args.seed is not None:
     m5.core.seedRandom(args.seed)
 
 active_cpus = system.cpu
+
+if args.work_begin_roi:
+    def work_log(event, **fields):
+        print("[WORK_ROI] " + json.dumps(dict(event=event, tick=int(m5.curTick()),
+              counts=[int(cpu.totalInsts()) for cpu in active_cpus], counter="totalInsts", **fields)), flush=True)
+
+    ready = set()
+    while len(ready) < 2:
+        ev = m5.simulate(args.max_ticks)
+        workid = int(ev.getCode())
+        work_log("gate", cause=ev.getCause(), workid=workid)
+        if ev.getCause() != "workbegin" or workid not in (0, 1) or workid in ready:
+            raise RuntimeError("INCOMPLETE: unexpected/duplicate event before both-ready gate")
+        ready.add(workid)
+    # The first core remains active while waiting; this is not a guest barrier.
+    work_log("both_ready")
+    m5.switchCpus(system, list(zip(system.cpu, system.switch_cpu)))
+    active_cpus = system.switch_cpu
+    work_log("switch")
+    for tag, quota in (("warmup", args.warmup_insts), ("roi", args.max_insts)):
+        done = set()
+        for i, cpu in enumerate(active_cpus):
+            cpu.scheduleInstStop(0, quota, f"{tag}_c{i}")
+        while len(done) < 2:
+            ev = m5.simulate(args.max_ticks)
+            cause = ev.getCause()
+            work_log(tag, cause=cause, workid=int(ev.getCode()))
+            if cause not in (f"{tag}_c0", f"{tag}_c1") or cause in done:
+                raise RuntimeError("INCOMPLETE: unexpected/duplicate event during " + tag)
+            done.add(cause)
+        if tag == "warmup":
+            m5.stats.reset()
+            work_log("reset")
+    m5.stats.dump()
+    work_log("done")
+    raise SystemExit(0)
 
 if use_ff:
     print(f"[Phase 1] Atomic fast-forward {args.fast_forward} insts...", flush=True)

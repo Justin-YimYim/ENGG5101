@@ -17,7 +17,11 @@ StreamSRRIP::reset(const std::shared_ptr<ReplacementData> &data,
 {
     BRRIP::reset(data);
     if (training.classify(pkt)) {
-        std::static_pointer_cast<BRRIPReplData>(data)->rrpv.saturate();
+        auto line = std::static_pointer_cast<BRRIPReplData>(data);
+        const auto before = static_cast<unsigned>(line->rrpv);
+        line->rrpv.saturate();
+        if (before != static_cast<unsigned>(line->rrpv))
+            training.insertionChanged();
     }
 }
 void

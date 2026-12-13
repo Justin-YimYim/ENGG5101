@@ -19,6 +19,7 @@ class StreamTraining
         statistics::Scalar packetFills, disabledFills, ineligibleFills;
         statistics::Scalar eligibleFills, missingPcFills, trainedFills;
         statistics::Scalar tableAllocations, collisions, streamOverrides;
+        statistics::Scalar actualInsertionChanges;
         statistics::Scalar hitFeedbackEvents, hitVetoedFills, cleanEvictIgnored;
         explicit Stats(statistics::Group *parent);
     } stats;
@@ -31,6 +32,7 @@ class StreamTraining
           detector(entries, block_bytes, threshold, hit_feedback), stats(parent)
     {}
     bool classify(PacketPtr pkt);
+    void insertionChanged() { ++stats.actualInsertionChanges; }
     // Returns true if touch() should skip promoting the touched block (CleanEvict).
     bool onTouch(PacketPtr pkt);
 };

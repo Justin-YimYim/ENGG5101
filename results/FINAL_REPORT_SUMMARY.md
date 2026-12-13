@@ -1,12 +1,27 @@
 # ENGG5101 Final Experimental Results & Report Summary
 
-This report consolidates all verified gem5 experiments for **Augmenting SRRIP with Lightweight Hardware-Inferred Stream Information** across:
+## Revision 2: where the additional results fit
+
+[Figures 1–6, Table I–III sources and Appendix Tables IV–VI](revision-2/README.md) · [Single-core kernels](extension-v1/REPORT.md) · [Sampled SPEC windows](spec-policy-evaluation/RESULTS.md) · [Two-core microbenchmarks](multicore-micro-20261211T171453Z/REPORT.md)
+
+The original build supplies Sections 1–8 below. Its ratios use plain SRRIP unless another reference is identified. The separate experiments compare each stream policy against **its own base in the same build**. The SPEC results use `test` inputs and seed 1, not official full-benchmark scores.
+
+| Separate build: paired geomean | LRU | SRRIP | BIP | SHiP-PC |
+|---|---:|---:|---:|---:|
+| Five single-core windows, speed ratio | 1.0043× | 1.0003× | 1.0004× | 1.0001× |
+| Three two-core mixes, WS gain | +8.84% | +8.67% | +2.01% | +11.91% |
+
+The largest paired gain is for SHiP-PC, while LRU+stream leads relative to a common SRRIP reference (1.0933×). One raw LRU cycle check failed. The calculation uses trace-reconciled elapsed ROI cycles; see the [119-cycle accounting note](spec-policy-evaluation/VALIDATION.md). The original and separate builds also disagree on plain SRRIP misses for `lbm`, so this is not a SHiP-only ablation.
+
+## Original study
+
+The original experiments cover:
 - **3 Core Pure-ROI Microbenchmarks** (`stream`, `mixed`, `phase`) + **1 Controlled Regression Microbenchmark** (`cyclic` 192 KiB reusable scan near 256 KiB LLC capacity)
 - **5 SPEC CPU2017 C/C++ Benchmarks** (`519.lbm_r`, `505.mcf_r`, `557.xz_r`, `520.omnetpp_r`, `531.deepsjeng_r`)
 - **6 LLC Replacement Policies** (`lru`, `bip`, `srrip`, `ship-pc`, `lru-stream`, `srrip-stream`)
 - **Verification & Sensitivity Sweeps**: 6 disabled equivalence controls, deterministic re-run, BIP 3-seed variance, `mixed` chunk-size sweep (64–1024 KiB), `mixed` LLC-capacity sweep (128–512 KiB), and `557.xz_r` table-size sweep (256 vs 1024 entries).
 
-Regenerate all tables and figures directly from raw `stats.txt` files:
+The legacy plotting script writes the original figures and **overwrites this summary** and the original SPEC summary CSV. Run it only in a disposable checkout. For the report figures, use the linked TikZ sources above instead.
 ```bash
 python3 scripts/analyze_and_plot.py
 ```
@@ -207,5 +222,5 @@ Full per-run stats and analysis are archived in [`multicore-2c-20261208T112553Z/
 | `lbm+xz` | 1.0053x | 1.0290x | 1.0400x | 1.0400x | **1.0406x** | 1.0403x | **80.62% → 49.47%** |
 | **Geomean WS (vs SRRIP)** | 1.0033x | 1.0407x | 1.0859x | **1.0987x** | **1.0942x** | **1.0937x** | **+18.35% Victim IPC** |
 
-- All three stream policies beat `SRRIP`, `LRU`, `BIP`, and `SHiP-PC` across all three real SPEC mixes with zero regressions.
-- `SRRIP+stream+HF` retains **99.95%** of `SRRIP+stream`'s multi-core speedup (`1.0937x` vs. `1.0942x`) while achieving the lowest `520.omnetpp_r` miss rate (`7.97%`).
+- All three guided variants beat shared SRRIP on each original mix. On `lbm+mcf`, plain LRU (1.0147×) exceeds SRRIP+stream (1.0127×) and SRRIP+stream+HF (1.0121×). LRU+stream leads there at 1.0329×.
+- With hit feedback, geometric mean WS relative to SRRIP changes from 1.0942× to 1.0937× (−0.053% relative to fill-only, using unrounded ratios). The Core 1 miss rate on `lbm+omnetpp` falls from 8.03% to 7.97%.

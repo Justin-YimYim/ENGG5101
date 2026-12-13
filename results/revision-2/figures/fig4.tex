@@ -1,0 +1,35 @@
+% Compile this figure separately with pdfLaTeX. The report uses the supplied PDF.
+\documentclass[tikz,border=1pt]{standalone}
+\usepackage{mathptmx}
+\definecolor{lru}{HTML}{89939D}
+\definecolor{bip}{HTML}{E88A29}
+\definecolor{ship}{HTML}{8B65AB}
+\definecolor{srrip}{HTML}{243F60}
+\definecolor{lrug}{HTML}{377EB8}
+\definecolor{srripg}{HTML}{168560}
+\definecolor{hf}{HTML}{C34045}
+\begin{document}
+\begin{tikzpicture}[x=1pt,y=1pt,font=\sffamily\fontsize{9}{10}\selectfont,inner sep=1pt]
+% Separate build. Columns: partner of lbm; cells: WS change vs. the same policy without stream guidance (%).
+\node[anchor=west] at (0,65) {Base policy};
+\foreach \x/\s in {79/omnetpp,122/mcf,165/xz,215/Geomean} \node at (\x,65) {\s};
+\draw[black!55] (0,58) -- (240,58) (0,-2) -- (240,-2);
+\draw[black!35] (188,58) -- (188,-2);
+\node[anchor=west] at (0,50) {LRU};
+\foreach \x/\v in {79/21.48,122/2.78,165/3.25,215/8.84}{
+  \fill[lrug!35] ({\x-19},44) rectangle ++({1.26*\v},12);
+  \node at (\x,50) {\v};}
+\node[anchor=west] at (0,36) {SRRIP};
+\foreach \x/\v in {79/20.89,122/1.97,165/4.12,215/8.67}{
+  \fill[srripg!35] ({\x-19},30) rectangle ++({1.26*\v},12);
+  \node at (\x,36) {\v};}
+\node[anchor=west] at (0,22) {BIP};
+\foreach \x/\v in {79/5.69,122/0.31,165/0.11,215/2.01}{
+  \fill[bip!35] ({\x-19},16) rectangle ++({1.26*\v},12);
+  \node at (\x,22) {\v};}
+\node[anchor=west] at (0,8) {SHiP-PC};
+\foreach \x/\v in {79/29.63,122/2.81,165/5.17,215/11.91}{
+  \fill[ship!35] ({\x-19},2) rectangle ++({1.26*\v},12);
+  \node at (\x,8) {\v};}
+\end{tikzpicture}
+\end{document}

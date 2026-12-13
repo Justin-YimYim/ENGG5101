@@ -1,0 +1,48 @@
+% Compile this figure separately with pdfLaTeX. The report uses the supplied PDF.
+\documentclass[tikz,border=1pt]{standalone}
+\usepackage{mathptmx}
+\definecolor{lru}{HTML}{89939D}
+\definecolor{bip}{HTML}{E88A29}
+\definecolor{ship}{HTML}{8B65AB}
+\definecolor{srrip}{HTML}{243F60}
+\definecolor{lrug}{HTML}{377EB8}
+\definecolor{srripg}{HTML}{168560}
+\definecolor{hf}{HTML}{C34045}
+\begin{document}
+\begin{tikzpicture}[x=1pt,y=1pt,font=\sffamily\fontsize{9}{10}\selectfont,inner sep=1pt]
+% Left: five-seed geometric means. Right: original 128/256/512 KiB experiment.
+\node[font=\sffamily\bfseries\small] at (116,126) {(a) Cyclic scan: speedup vs. own baseline};
+\node[font=\sffamily\bfseries\small] at (364,126) {(b) Mixed: speedup vs. own baseline};
+\foreach \v in {0,0.25,0.50,0.75,1.00}{
+  \draw[black!18] ({54+\v*162},11)--({54+\v*162},110);
+  \node at ({54+\v*162},2) {\v};}
+\draw[black!65,dashed] (216,11)--(216,110);
+\node[anchor=east] at (51,97) {LRU};
+\fill[lrug] (54,91) rectangle ++({162*0.3936674},12);
+\node[anchor=west] at ({56+162*0.3936674},97) {0.394};
+\node[anchor=east] at (51,73) {SRRIP};
+\fill[srripg] (54,67) rectangle ++({162*0.4050819},12);
+\node[anchor=west] at ({56+162*0.4050819},73) {0.405};
+\node[anchor=east] at (51,49) {BIP};
+\fill[bip] (54,43) rectangle ++({162*0.8035715},12);
+\node[anchor=west] at ({56+162*0.8035715},49) {0.804};
+\node[anchor=east] at (51,25) {SHiP-PC};
+\fill[ship] (54,19) rectangle ++({162*0.7442512},12);
+\node[anchor=west] at ({56+162*0.7442512},25) {0.744};
+\foreach \v in {1.00,1.05,1.10,1.15}{
+  \draw[black!18] (272,{15+(\v-1)*510})--(478,{15+(\v-1)*510});
+  \node[left] at (270,{15+(\v-1)*510}) {\v};}
+\draw[black!65,dashed] (272,15)--(478,15);
+\foreach \x/\t in {303/128,375/256,447/512} \node at (\x,2) {\t\,KiB};
+\draw[lrug,line width=1.1pt] (299,111)--(315,111); \fill[lrug] (307,111) circle (2.3pt); \node[right] at (317,111) {LRU+stream};
+\draw[srripg,line width=1.1pt,dashed] (384,111)--(400,111); \fill[srripg] (390,109) rectangle ++(4,4); \node[right] at (402,111) {SRRIP+stream};
+\draw[lrug,line width=1.1pt] (303,{15+(1.1459752-1)*510}) -- (375,{15+(1.1351722-1)*510}) -- (444,{15+(1.0023171-1)*510});
+\draw[srripg,line width=1.1pt,dashed] (303,{15+(1.1342972-1)*510}) -- (375,{15+(1.1398133-1)*510}) -- (450,{15+(0.9999629-1)*510});
+\fill[lrug] (303,{15+(1.1459752-1)*510}) circle (2.4pt);
+\fill[lrug] (375,{15+(1.1351722-1)*510}) circle (2.4pt);
+\fill[lrug] (444,{15+(1.0023171-1)*510}) circle (2.4pt);
+\fill[srripg] (303,{15+(1.1342972-1)*510}) ++(-2.2,-2.2) rectangle ++(4.4,4.4);
+\fill[srripg] (375,{15+(1.1398133-1)*510}) ++(-2.2,-2.2) rectangle ++(4.4,4.4);
+\fill[srripg] (450,{15+(0.9999629-1)*510}) ++(-2.2,-2.2) rectangle ++(4.4,4.4);
+\end{tikzpicture}
+\end{document}

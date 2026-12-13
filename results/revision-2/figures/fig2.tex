@@ -1,0 +1,37 @@
+% Compile this figure separately with pdfLaTeX. The report uses the supplied PDF.
+\documentclass[tikz,border=1pt]{standalone}
+\usepackage{mathptmx}
+\definecolor{lru}{HTML}{89939D}
+\definecolor{bip}{HTML}{E88A29}
+\definecolor{ship}{HTML}{8B65AB}
+\definecolor{srrip}{HTML}{243F60}
+\definecolor{lrug}{HTML}{377EB8}
+\definecolor{srripg}{HTML}{168560}
+\definecolor{hf}{HTML}{C34045}
+\begin{document}
+\begin{tikzpicture}[x=1pt,y=1pt,font=\sffamily\fontsize{9}{10}\selectfont,inner sep=1pt]
+% Independent builds. Speedup change from each policy's own baseline (%).
+\node[font=\sffamily\bfseries\small] at (112,139) {(a) Microbenchmarks (\%)};
+\node[font=\sffamily\bfseries\small] at (360,139) {(b) Single-core SPEC CPU2017 (\%)};
+\foreach \x/\c/\p in {122/lrug/LRU,175/srripg/SRRIP,244/bip/BIP,290/ship/SHiP-PC}{
+  \fill[\c] (\x,153) rectangle ++(7,7); \node[right] at ({\x+9},156.5) {\p};}
+\foreach \y/\v in {5/-5,35/0,65/5,95/10,125/15}{
+ \draw[black!17] (17,\y)--(200,\y); \node[left] at (15,\y) {$\v$};}
+\foreach \y/\v in {5/-1,25/-0.5,45/0,65/0.5,85/1,105/1.5,125/2}{
+ \draw[black!17] (229,\y)--(483,\y); \node[left] at (227,\y) {$\v$};}
+\foreach \x/\t in {47/stream,108/mixed,169/phase,254/mcf,305/lbm,356/omnetpp,407/deepsjeng,458/xz}
+  \node at (\x,-6) {\t};
+\foreach \x/\v in {30.5/6.688782,91.5/15.035758,152.5/6.039162} \fill[lrug] ({\x-5},35) rectangle ++(10,{6*\v});
+\foreach \x/\v in {240.5/0.408591,291.5/-0.058298,342.5/0.092530,393.5/1.691546,444.5/0.025374} \fill[lrug] ({\x-4},45) rectangle ++(8,{40*\v});
+\foreach \x/\v in {41.5/6.107334,102.5/15.539830,163.5/5.952082} \fill[srripg] ({\x-5},35) rectangle ++(10,{6*\v});
+\foreach \x/\v in {249.5/0.478746,300.5/-0.014892,351.5/0.014244,402.5/-0.372849,453.5/0.065404} \fill[srripg] ({\x-4},45) rectangle ++(8,{40*\v});
+\foreach \x/\v in {52.5/2.492222,113.5/0.200306,174.5/-1.178115} \fill[bip] ({\x-5},35) rectangle ++(10,{6*\v});
+\foreach \x/\v in {258.5/0.177209,309.5/-0.080523,360.5/-0.148576,411.5/0.200250,462.5/0.039678} \fill[bip] ({\x-4},45) rectangle ++(8,{40*\v});
+\foreach \x/\v in {63.5/0.855732,124.5/10.361404,185.5/-3.646256} \fill[ship] ({\x-5},35) rectangle ++(10,{6*\v});
+\foreach \x/\v in {267.5/0.593805,318.5/-0.102217,369.5/0.136647,420.5/-0.600244,471.5/0.005397} \fill[ship] ({\x-4},45) rectangle ++(8,{40*\v});
+\draw[black!70] (17,35)--(200,35) (229,45)--(483,45);
+\node[above] at (393.5,113) {1.69};
+\node[below] at (185.5,12.7) {$-3.65$};
+\node[below] at (420.5,21) {$-0.60$};
+\end{tikzpicture}
+\end{document}

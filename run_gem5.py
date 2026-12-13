@@ -1,6 +1,6 @@
 """單核心 gem5 SE：比較 microbenchmark 與 SPEC 等應用在多種 LLC 替換策略下的表現。
 
-支援策略：lru, bip, srrip, ship-pc, lru-stream, srrip-stream。
+支援策略：lru, bip, srrip, ship-pc, lru-stream, srrip-stream, bip-stream, ship-pc-stream。
 支援模式：
   1. Whole-program 或內建 GEM5_ROI（預設：--fast-forward 0 --warmup-insts 0 --max-insts 0）。
   2. Fast-forward (X86AtomicSimpleCPU) + Warmup (X86O3CPU) + 固定指令數 ROI 視窗，
@@ -12,8 +12,10 @@ WSL 範例（--outdir 是 gem5 全域選項，必須放在設定檔之前）：
 """
 
 import argparse
+import json
 from pathlib import Path
 import shlex
+import sys
 
 import m5
 from m5.objects import (
@@ -38,7 +40,10 @@ def non_negative_int(value):
     return n
 
 
-ALL_POLICIES = ("lru", "bip", "srrip", "ship-pc", "lru-stream", "srrip-stream")
+ALL_POLICIES = (
+    "lru", "bip", "srrip", "ship-pc", "lru-stream", "srrip-stream",
+    "bip-stream", "ship-pc-stream",
+)
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--benchmark", required=True,
@@ -61,6 +66,8 @@ parser.add_argument("--max-insts", type=non_negative_int, default=0,
                     help="detailed O3 instructions to simulate in ROI (0 = run to completion)")
 parser.add_argument("--llc-size", default="256KiB",
                     help="unified LLC capacity (default: 256KiB)")
+parser.add_argument("--llc-mshrs", type=int, default=16)
+parser.add_argument("--work-begin-roi", action="store_true")
 parser.add_argument("--stream-entries", type=int, default=256,
                     help="detector table entries for *-stream policies (default: 256)")
 parser.add_argument("--stream-confidence", type=int, default=2,
@@ -74,8 +81,18 @@ parser.add_argument("--disable-stream", action="store_true",
 parser.add_argument("--max-ticks", type=positive_ticks, default=m5.MaxTick)
 args = parser.parse_args()
 
+if args.work_begin_roi and (args.fast_forward != 0 or
+        not any(a == "--fast-forward" or a.startswith("--fast-forward=") for a in sys.argv) or
+        args.warmup_insts <= 0 or args.max_insts <= 0):
+    parser.error("--work-begin-roi requires explicit --fast-forward 0 and positive warmup/ROI quotas")
+
+if args.policy in ("bip-stream", "ship-pc-stream") and (
+        args.hit_feedback or args.ignore_clean_evict):
+    parser.error(f"{args.policy} supports baseline fill guidance only; "
+                 "--hit-feedback and --ignore-clean-evict are unsupported")
+
 if args.disable_stream and not args.policy.endswith("-stream"):
-    parser.error("--disable-stream requires lru-stream or srrip-stream")
+    parser.error("--disable-stream requires a *-stream policy")
 
 binary = args.binary or Path(__file__).resolve().parent / "microbenchmarks" / args.benchmark
 binary = binary.expanduser().resolve()
@@ -96,25 +113,39 @@ else:
         if args.policy == "lru-stream":
             from m5.objects import StreamLRURP
             policy_class = StreamLRURP
-        else:
+        elif args.policy == "srrip-stream":
             from m5.objects import StreamSRRIPRP
             policy_class = StreamSRRIPRP
+        elif args.policy == "bip-stream":
+            from m5.objects import StreamBIPRP
+            policy_class = StreamBIPRP
+        else:
+            from m5.objects import StreamSHiPPCRP
+            policy_class = StreamSHiPPCRP
     except ImportError as error:
         parser.error(
             f"{args.policy} is unavailable: register stream-policies/"
             "StreamPolicies.py and its C++ sources in gem5's build, rebuild "
             f"build/X86/gem5.opt, then retry ({error})"
         )
-    llc_policy = policy_class(stream_block_bytes=64,
-                              stream_entries=args.stream_entries,
-                              stream_confidence=args.stream_confidence,
-                              stream_hit_feedback=args.hit_feedback,
-                              stream_ignore_clean_evict=args.ignore_clean_evict,
-                              stream_enabled=not args.disable_stream)
+    policy_options = dict(
+        stream_block_bytes=64,
+        stream_entries=args.stream_entries,
+        stream_confidence=args.stream_confidence,
+        stream_enabled=not args.disable_stream,
+    )
+    if args.policy in ("lru-stream", "srrip-stream"):
+        policy_options.update(
+            stream_hit_feedback=args.hit_feedback,
+            stream_ignore_clean_evict=args.ignore_clean_evict,
+        )
+    llc_policy = policy_class(**policy_options)
 
-use_ff = args.fast_forward > 0
+use_ff = args.fast_forward > 0 or args.work_begin_roi
 
 system = System()
+if args.work_begin_roi:
+    system.exit_on_work_items = True
 system.clk_domain = SrcClockDomain(clock="2GHz", voltage_domain=VoltageDomain())
 system.mem_mode = "atomic" if use_ff else "timing"
 system.mem_ranges = [AddrRange(args.mem_size)]
@@ -134,7 +165,7 @@ system.cpu.dcache = Cache(
 )
 system.llc = Cache(
     size=args.llc_size, assoc=8, tag_latency=20, data_latency=20, response_latency=20,
-    mshrs=16, tgts_per_mshr=20, replacement_policy=llc_policy, prefetcher=NULL,
+    mshrs=args.llc_mshrs, tgts_per_mshr=20, replacement_policy=llc_policy, prefetcher=NULL,
 )
 system.cpu.icache_port = system.cpu.icache.cpu_side
 system.cpu.dcache_port = system.cpu.dcache.cpu_side
@@ -157,7 +188,7 @@ system.mem_ctrl.dram.range = system.mem_ranges[0]
 system.mem_ctrl.port = system.membus.mem_side_ports
 
 system.workload = SEWorkload.init_compatible(str(binary))
-process = Process()
+process = Process(pid=100) if args.work_begin_roi else Process()
 process.executable = str(binary)
 process.cmd = [str(binary), *args.args]
 if args.cwd is not None:
@@ -177,7 +208,8 @@ system.cpu.workload = process
 system.cpu.createThreads()
 
 if use_ff:
-    system.cpu.max_insts_any_thread = args.fast_forward
+    if not args.work_begin_roi:
+        system.cpu.max_insts_any_thread = args.fast_forward
     system.switch_cpu = X86O3CPU(switched_out=True, cpu_id=0)
     system.switch_cpu.workload = process
     system.switch_cpu.clk_domain = system.clk_domain
@@ -199,6 +231,33 @@ if args.seed is not None:
     m5.core.seedRandom(args.seed)
 
 active_cpu = system.cpu
+
+if args.work_begin_roi:
+    # Both runners deliberately use the same strict protocol. No guest stats ops.
+    def work_log(event, **fields):
+        print("[WORK_ROI] " + json.dumps(dict(event=event, tick=int(m5.curTick()),
+              counts=[int(active_cpu.totalInsts())], counter="totalInsts", **fields)), flush=True)
+
+    ev = m5.simulate(args.max_ticks)
+    work_log("gate", cause=ev.getCause(), workid=int(ev.getCode()))
+    if ev.getCause() != "workbegin" or ev.getCode() != 0:
+        raise RuntimeError("INCOMPLETE: expected own workbegin before gate")
+    work_log("both_ready")
+    m5.switchCpus(system, [(system.cpu, system.switch_cpu)])
+    active_cpu = system.switch_cpu
+    work_log("switch")
+    for tag, quota in (("warmup", args.warmup_insts), ("roi", args.max_insts)):
+        active_cpu.scheduleInstStop(0, quota, tag + "_c0")
+        ev = m5.simulate(args.max_ticks)
+        work_log(tag, cause=ev.getCause(), workid=int(ev.getCode()))
+        if ev.getCause() != tag + "_c0":
+            raise RuntimeError("INCOMPLETE: unexpected event during " + tag)
+        if tag == "warmup":
+            m5.stats.reset()
+            work_log("reset")
+    m5.stats.dump()
+    work_log("done")
+    raise SystemExit(0)
 
 if use_ff:
     print(f"[Phase 1] Fast-forwarding {args.fast_forward} insts on AtomicSimpleCPU...", flush=True)

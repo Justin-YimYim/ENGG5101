@@ -1,0 +1,39 @@
+% Compile this figure separately with pdfLaTeX. The report uses the supplied PDF.
+\documentclass[tikz,border=1pt]{standalone}
+\usepackage{mathptmx}
+\definecolor{lru}{HTML}{89939D}
+\definecolor{bip}{HTML}{E88A29}
+\definecolor{ship}{HTML}{8B65AB}
+\definecolor{srrip}{HTML}{243F60}
+\definecolor{lrug}{HTML}{377EB8}
+\definecolor{srripg}{HTML}{168560}
+\definecolor{hf}{HTML}{C34045}
+\begin{document}
+\begin{tikzpicture}[x=1pt,y=1pt,font=\sffamily\fontsize{9}{10}\selectfont,inner sep=1pt]
+% Original sensitivity runs: SRRIP-normalized changes; collision rate per trained fill.
+\node[font=\sffamily\bfseries\small] at (119,126) {(a) Mixed: speedup change vs. SRRIP (\%)};
+\node[font=\sffamily\bfseries\small] at (369,126) {(b) xz: PC table collision rate (\%)};
+\foreach \y/\v in {12/-10,29/-5,46/0,63/5,80/10,97/15}{
+  \draw[black!17] (21,\y)--(240,\y); \node[left] at (19,\y) {$\v$};}
+\foreach \x/\t in {48/64,102/256,156/512,210/1024} \node at (\x,1) {\t\,KiB};
+\foreach \x/\c/\p in {28/lru/LRU,76/lrug/LRU+stream,149/srripg/SRRIP+stream}{
+   \fill[\c] (\x,109) rectangle ++(7,7); \node[right] at ({\x+9},112.5) {\p};}
+\foreach \y/\v in {12/0,37/5,62/10,87/15}{
+  \draw[black!17] (277,\y)--(478,\y); \node[left] at (275,\y) {\v};}
+\foreach \x/\t in {325/LRU+stream,429/SRRIP+stream} \node at (\x,1) {\t};
+\foreach \x/\c/\n in {299/srrip/256,375/lru/{1,024}}{
+   \fill[\c] (\x,109) rectangle ++(7,7); \node[right] at ({\x+9},112.5) {\n\ entries};}
+\foreach \x/\v in {36/0.243545,90/-8.438087,144/0.566029,198/0.104134} \fill[lru] ({\x-5.5},46) rectangle ++(11,{3.4*\v});
+\foreach \x/\v in {48/0.372874,102/15.232791,156/14.159186,210/6.509948} \fill[lrug] ({\x-5.5},46) rectangle ++(11,{3.4*\v});
+\foreach \x/\v in {60/0.249295,114/15.200070,168/13.929509,222/6.460000} \fill[srripg] ({\x-5.5},46) rectangle ++(11,{3.4*\v});
+\draw[black!65] (21,46)--(240,46);
+\fill[srrip] (295,12) rectangle ++(28,{5*15.130024});
+\node[above] at (309,{13+5*15.130024}) {15.13};
+\fill[lru] (327,12) rectangle ++(28,{5*4.112827});
+\node[above] at (341,{13+5*4.112827}) {4.11};
+\fill[srrip] (399,12) rectangle ++(28,{5*15.094488});
+\node[above] at (413,{13+5*15.094488}) {15.09};
+\fill[lru] (431,12) rectangle ++(28,{5*4.031814});
+\node[above] at (445,{13+5*4.031814}) {4.03};
+\end{tikzpicture}
+\end{document}

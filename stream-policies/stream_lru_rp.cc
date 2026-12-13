@@ -16,7 +16,10 @@ StreamLRU::reset(const std::shared_ptr<ReplacementData> &data,
     LRU::reset(data);
     if (training.classify(pkt)) {
         // Upstream BIP convention: zero is reserved for invalid entries.
-        std::static_pointer_cast<LRUReplData>(data)->lastTouchTick = 1;
+        auto line = std::static_pointer_cast<LRUReplData>(data);
+        if (line->lastTouchTick != 1)
+            training.insertionChanged();
+        line->lastTouchTick = 1;
     }
 }
 void

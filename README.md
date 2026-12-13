@@ -2,30 +2,46 @@
 
 **CUHK CENG5410–ENGG5101 Final Project (Fall 2026)**  
 **Authors:** Chak Kwan Tse (1155192082), Ching Wai Justin Yim (1155270965)
+This project tests whether a PC-indexed stride detector can protect reusable lines in a shared last-level cache. The detector uses 256 entries (6.125 KiB of logical metadata) and adds no per-line tag bits. It changes insertion priority on eligible fills. The optional 12-bit hit-feedback guard adds 384 B across the table.
 
-This repository contains the gem5 C++ implementation, simulation scripts, pure-ROI microbenchmarks, publication figures, and complete experimental artifacts for our investigation of **zero-tag-overhead, PC-indexed hardware stride detection** integrated into LLC replacement (`StreamSRRIP` and `StreamLRU`), evaluated against `LRU`, `BIP`, `SRRIP`, and `SHiP-PC` across single-core microbenchmarks, single-core SPEC CPU2017, and 2-core shared-LLC SPEC CPU2017 mixes.
+**[Revision 2: figures, appendix tables and data sources](results/revision-2/README.md)** · [Results summary](results/FINAL_REPORT_SUMMARY.md) · [Build and run guide](REPRODUCING.md)
 
-![Hardware Architecture](results/figures/fig0_architecture.png)
+![Hardware architecture](results/figures/fig0_architecture.png)
 
----
+## What changes with stream insertion?
 
-## Key Highlights
+- On the original `mixed` run, SRRIP+stream reaches **1.1398×** over SRRIP. Total LLC demand misses fall from 80,564 to 65,888 (18.2%). The counters do not separate hot-set misses from streaming misses.
+- On the original two-core SPEC mixes, LRU+stream and SRRIP+stream reach **1.0987×** and **1.0942×** geometric mean weighted speedup (WS) relative to shared SRRIP. On `lbm+mcf`, however, plain LRU (1.0147×) beats SRRIP+stream (1.0127×).
+- A reusable `cyclic` scan exposes a failure mode. The original SRRIP+stream run falls to **0.3395×**. Hit feedback cuts misses by 69.2% and raises performance to 0.7515×, still below SRRIP. On the three shared mixes the guard reduces geomean WS by 0.053% relative to fill-only SRRIP+stream.
 
-- **Minimal, Zero-Tag-Overhead Hardware**: A 256-entry direct-mapped PC-indexed stride table (**6.125 KiB** uncompacted; **0 bits** added to LLC cache-line tags) demotes confirmed streaming fills ($\text{Conf} \ge 2$) to lowest insertion priority ($\text{RRPV}\leftarrow 3$ in SRRIP; LRU position in LRU), leaving hit promotion and victim selection untouched.
-- **Strong Multi-Core Shared-LLC Real-SPEC Gains**: Across three 2-core shared-LLC SPEC CPU2017 mixes (`lbm+omnetpp`, `lbm+mcf`, `lbm+xz`), `SRRIP+stream` and `LRU+stream` deliver **1.094×** and **1.099×** geometric-mean Weighted Speedup—reaching **1.243×** on `lbm+omnetpp` (**+52.8%** victim-core IPC, cutting `520.omnetpp_r` miss rate from **36.8% → 8.0%**) and **outperforming `SRRIP`, `LRU`, `BIP`, and `SHiP-PC` on every mix**.
-- **Single-Core Microbenchmarks & SPEC CPU2017**: Eliminates **97.7%** of hot-set pollution misses on `mixed` (**1.140×**, peaking at **1.152× / 1.259×** at 256 KiB chunk pressure), avoids `BIP` (`0.926×`) and `SHiP-PC` (`0.951×`) warm-up regressions on `phase`, and outperforms `SRRIP`, `BIP`, and `SHiP-PC` on single-core `505.mcf_r` (`1.005×` / `1.015×`).
-- **Honest Failure-Mode Diagnosis & +384 B Hit-Feedback Guard**:
-  - Exposes severe self-eviction on near-capacity cyclic reuse (`cyclic`, 192 KiB × 8 passes: `0.340×`), finite-table PC aliasing on `557.xz_r` (15.1%) and `520.omnetpp_r` (19.1%), and an L1D `CleanEvict` L2-promotion interaction at 512 KiB LLC.
-  - Adding an opt-in **12-bit LLC-capacity hit-feedback reuse guard** (`--hit-feedback`, +384 B → **6.50 KiB**, still 0 LLC tag bits) cuts `cyclic` misses by **69.2%** (`0.340× → 0.752×`, beating `SHiP-PC` at `0.722×`) while retaining **99.95%** of 2-core shared-LLC speedup (`1.094×`).
-- **Verification Rigor**: 6/6 bit-for-bit disabled equivalence controls (`--disable-stream`), exact fill-accounting invariants, deterministic re-run confirmation, and 3-seed stability checks on probabilistic `BIP` ($\sigma \le 0.0007$).
+## Four-policy comparison · separate build
 
----
+The following results use **each policy's own baseline**, with the same workload and seed. All four policies benefit on all three two-core SPEC mixes. SHiP-PC gains the most relative to itself. With a common SRRIP reference, LRU+stream has the highest geomean WS (1.0933×). Single-core gains are small and each policy loses on at least one SPEC window.
 
-## Summary of Main Results
+![Fig. 4. Paired WS gain by policy and workload mix](results/revision-2/figures/fig4.png)
+
+| Policy | Single-core SPEC speedup, GM of 5 | Two-core SPEC WS gain, GM of 3 | Single-core cyclic speedup, GM of seeds 0–4 |
+|---|---:|---:|---:|
+| LRU | 1.0043× | +8.84% | 0.3937× |
+| SRRIP | 1.0003× | +8.67% | 0.4051× |
+| BIP | 1.0004× | +2.01% | 0.8036× |
+| SHiP-PC | 1.0001× | +11.91% | 0.7443× |
+
+SPEC CPU2017 measurements use sampled `test` input windows at seed 1, not official benchmark scores. Among 78 cases, 77 passed the raw cycle check. For LRU on `lbm+omnetpp`, trace replay identified 119 pre-ROI idle cycles; the analysis uses elapsed ROI cycles. The raw check remains failed. [Window counters and validation](results/spec-policy-evaluation/VALIDATION.md).
+
+| Additional experiments | Data and interpretation |
+|---|---|
+| Four microbenchmarks, GEMM and Jacobi-2D | [240 single-core runs, 120 matched pairs](results/extension-v1/REPORT.md) · [comparison with the original build](results/RESULTS_COMPARISON.md) |
+| Five single-core SPEC windows and three two-core mixes | [Results](results/spec-policy-evaluation/RESULTS.md) · [ratios](results/spec-policy-evaluation/comparison.csv) · [per-window counters](results/spec-policy-evaluation/windows.csv) |
+| Two-core microbenchmarks | [51 comparison runs, three solos and three seed checks](results/multicore-micro-20261211T171453Z/REPORT.md) · [per-case counters](results/multicore-micro-20261211T171453Z/summary.csv) |
+
+## Original experiments · SRRIP reference
+
+These are the original measurements used in Table II and Fig. 3, with the historical SHiP implementation. The separate study uses corrected SHiP training and different solo measurements. Even plain SRRIP misses differ between builds on `lbm` (433,058 vs. 60,276). The comparison does not isolate the effect of the patch. Do not combine the two sets of measurements.
 
 ### 1. Single-Core Pure-ROI Microbenchmarks & SPEC CPU2017 (256 KiB 8-Way LLC)
 
-![Single-Core Speedup](results/figures/fig1_speedup.png)
+[Original single-core plot](results/figures/fig1_speedup.png) · [Detailed results and sensitivity studies](results/FINAL_REPORT_SUMMARY.md)
 
 | Workload | `SRRIP` IPC / MPKI | `LRU` | `BIP` | `SHiP-PC` | `LRU+stream` (vs SRRIP) | `SRRIP+stream` | `SRRIP → +str` Miss Rate |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -42,61 +58,32 @@ This repository contains the gem5 C++ implementation, simulation scripts, pure-R
 
 ### 2. Two-Core Shared-LLC SPEC CPU2017 Mixes (256 KiB 8-Way Shared LLC)
 
-![Two-Core Shared-LLC SPEC](results/figures/fig7_multicore.png)
+![Two-Core Shared-LLC SPEC](results/revision-2/figures/fig3.png)
 
 | Mix (Core 0 + Core 1) | `LRU` | `BIP` | `SHiP-PC` | `LRU+stream` | `SRRIP+stream` | `SRRIP+str+HF` | Victim (C1) MR: `SRRIP → +str` |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | `lbm+omnetpp` | 0.9900× | 1.1170× | 1.2298× | 1.2347× | **1.2433×** | 1.2424× | **36.78% → 8.03%** (`7.97%` w/ HF) |
 | `lbm+mcf` | 1.0147× | 0.9806× | 1.0012× | **1.0329×** | 1.0127× | 1.0121× | 76.30% → 75.63% (`75.03%` LRU+str) |
 | `lbm+xz` | 1.0053× | 1.0290× | 1.0400× | 1.0400× | **1.0406×** | 1.0403× | **80.62% → 49.47%** |
-| **Geomean WS (vs SRRIP)** | 1.0033× | 1.0407× | 1.0859× | **1.0987×** | **1.0942×** | **1.0937×** | **+18.4% Victim IPC** |
+| **Geomean WS (vs SRRIP)** | 1.0033× | 1.0407× | 1.0859× | **1.0987×** | **1.0942×** | **1.0937×** | — |
 
----
+## Implementation and reproduction
 
-## Repository Structure
+| Component | Files |
+|---|---|
+| Detector, packet filtering and counters | [Stride detector](stream-policies/stream_detector.hh) · [training](stream-policies/stream_training.cc) · [SimObjects](stream-policies/StreamPolicies.py) |
+| Insertion policies | [LRU](stream-policies/stream_lru_rp.cc) · [SRRIP](stream-policies/stream_srrip_rp.cc) · [BIP](stream-policies/stream_bip_rp.cc) · [SHiP-PC](stream-policies/stream_ship_pc_rp.cc) |
+| Shared SHiP correction | [Patch](patches/ship-pr3781.patch): credit the stored insertion signature on hits and detrain lines that saw no reuse. Both SHiP-PC variants use this patch. |
+| Simulation | [Setup](setup_and_run.sh) · [kernels](microbenchmarks/) · [single-core](run_gem5.py) · [two-core](run_gem5_multicore.py) · [suite](run_multicore_suite.py) · [tests](tests/) |
 
-```text
-.
-├── stream-policies/            # gem5 C++ & Python SimObject implementation
-│   ├── StreamPolicies.py       # StreamSRRIPRP & StreamLRURP parameter definitions
-│   ├── stream_detector.hh      # 256-entry PC-indexed stride detector + opt-in 12-bit hit-feedback
-│   ├── stream_training.{hh,cc} # Packet eligibility filter, stats, and hit-feedback wiring
-│   ├── stream_srrip_rp.{hh,cc} # StreamSRRIPRP (RRPV 2 -> 3 override on stream fills)
-│   └── stream_lru_rp.{hh,cc}   # StreamLRURP (LRU insertion override on stream fills)
-├── microbenchmarks/            # Standalone static C11 ROI kernels (stream, mixed, phase, cyclic)
-├── run_gem5.py                 # Single-core gem5 SE runner (whole-prog, GEM5_ROI, or FF+warmup+ROI)
-├── run_gem5_multicore.py       # Two-core shared-LLC gem5 SE runner (synchronized multi-core ROI)
-├── run_multicore_suite.py      # Parallel driver for the 21-run 2-core SPEC CPU2017 matrix
-├── setup_and_run.sh            # End-to-end build & microbenchmark automation helper
-├── scripts/                    # Analysis and publication plotting scripts
-└── results/
-    ├── FINAL_REPORT_SUMMARY.md # Consolidated single-core, sensitivity, v2, and 2-core summary
-    ├── figures/                # Vector PDF + PNG figures (fig0..fig7)
-    ├── roi-*/                  # Pure-ROI microbenchmark stats and 6/6 disabled controls
-    ├── spec2017-*/             # Single-core SPEC CPU2017 (5 apps × 6 policies) stats
-    ├── regression-and-cap-*/   # Cyclic regression & 128/256/512 KiB LLC capacity sweep
-    ├── sensitivity-*/          # Chunk size, detector table size (256 vs 1024), BIP multi-seed
-    ├── v2-hitfeedback-*/       # Opt-in 12-bit hit-feedback and CleanEvict ablation results
-    └── multicore-2c-*/         # 2-core shared-LLC SPEC CPU2017 (21/21 runs + MULTICORE_ANALYSIS.md)
+BIP+stream and SHiP-PC+stream support fill-only guidance. Hit feedback and the `CleanEvict` ablation are options for guided LRU and SRRIP. `streamOverrides` counts classifications; `actualInsertionChanges` counts changes to insertion priority.
+
+To check the runner and print the default 21-case plan without downloading gem5 or running workloads:
+
+```bash
+mkdir -p .work/publish/non-spec
+python3 -m unittest discover -s tests -p 'test_*.py'
+python3 run_multicore_suite.py --dry-run
 ```
 
-> **Note on SPEC CPU2017 Licensing:** Per SPEC licensing rules, no SPEC CPU2017 source code, binaries, or input datasets are stored in this repository. Only our simulation scripts, configuration metadata, and aggregated gem5 statistics are committed.
-
----
-
-## Reproducing Experiments
-
-1. **Build gem5 with `stream-policies/`** (tested on gem5 commit `71544177`, GCC 14.3.0, Python 3.11.9, SCons 4.11.1):
-   ```bash
-   ./setup_and_run.sh
-   ```
-2. **Run a single-core microbenchmark (pure ROI)**:
-   ```bash
-   .work/gem5/build/X86/gem5.opt --outdir=m5out/mixed-srrip-stream \
-     run_gem5.py --benchmark mixed --policy srrip-stream --binary .work/bin-roi/mixed
-   ```
-   Add `--hit-feedback` to enable the 12-bit reuse cooldown guard, or `--disable-stream` for bit-for-bit control verification.
-3. **Run the 2-core shared-LLC SPEC CPU2017 suite** (requires locally compiled static SPEC binaries under `.work/spec2017/`):
-   ```bash
-   python3 run_multicore_suite.py
-   ```
+See [REPRODUCING.md](REPRODUCING.md) for the gem5 build, nine-policy plan and two-core microbenchmark stages. SPEC source, binaries and input datasets are not distributed. The default SPEC summary uses the historical solo IPCs. For the separate build, use [measured solo IPCs at matching fast-forward settings](results/spec-policy-evaluation/VALIDATION.md).
