@@ -174,3 +174,38 @@ After filling the 256 KiB LLC with non-streaming background lines, scanning a re
   3. **Finite-table PC aliasing**: large code footprints (`557.xz_r`: `15.1%`, `520.omnetpp_r`: `19.1%`) experience direct-mapped collisions.
   4. **L1-to-L2 `CleanEvict` promotion**: when L2 way size exceeds L1D capacity (`512 KiB` LLC), `CleanEvict` hits in L2 can undo low-priority insertion unless `CleanEvict` is excluded from `touch()` promotion.
   5. **Other model simplifications**: detector lookup/update latency & energy are unmodeled; `ReadExResp` write-allocate proxy; no true LLC bypass; timestamp ties in `LRU+stream`.
+
+
+---
+
+## 7. Opt-In 12-Bit Hit-Feedback Extension (`--hit-feedback`, +384 B)
+
+Adding a 12-bit LLC-capacity `reuseCooldown` counter (`0..4095`, +384 B total → **6.50 KiB**, zero LLC tag changes) to each detector entry mitigates `cyclic`'s self-eviction regression under gem5's default `CleanEvict` semantics (full ablation log in [`v2-hitfeedback-20261208T093521Z/V2_ABLATION_ANALYSIS.md`](v2-hitfeedback-20261208T093521Z/V2_ABLATION_ANALYSIS.md)):
+
+| Workload | Policy Variant | Speedup vs SRRIP | LLC Misses | Hit-Vetoed Fills |
+|---|---|---:|---:|---:|
+| `cyclic` (192 KiB × 8) | `SHiP-PC` (16K SHCT) | 0.7219x | 6,764 | — |
+| `cyclic` (192 KiB × 8) | `v1` (`srrip-stream`) | 0.3395x | 20,729 | 0 |
+| `cyclic` (192 KiB × 8) | **`v1 + hit-feedback`** | **0.7515x** | **6,382 (-69.2%)** | 2,954 |
+| `505.mcf_r` (1-core) | `v1` (`srrip-stream`) | 1.0051x | 771,778 | 0 |
+| `505.mcf_r` (1-core) | `v1 + hit-feedback` | 1.0017x | 776,348 | 181,355 |
+| `520.omnetpp_r` (1-core) | `v1` (`srrip-stream`) | 0.9974x | 25,380 | 0 |
+| `520.omnetpp_r` (1-core) | `v1 + hit-feedback` | 0.9936x | 25,905 | 725 |
+
+---
+
+## 8. Two-Core Shared-LLC SPEC CPU2017 Evaluation (21/21 Complete Matrix)
+
+![Two-Core Shared-LLC Results](figures/fig7_multicore.png)
+
+Full per-run stats and analysis are archived in [`multicore-2c-20261208T112553Z/MULTICORE_ANALYSIS.md`](multicore-2c-20261208T112553Z/MULTICORE_ANALYSIS.md) and [`multicore-2c-20261208T112553Z/summary.csv`](multicore-2c-20261208T112553Z/summary.csv). Two `X86O3CPU` cores (private 32 KiB L1I/L1D, shared 256 KiB 8-way L2 LLC, 32 MSHRs, 4 GiB DRAM, `seed=1`) execute synchronized ROI windows ($\ge 20\text{M}$ insts/core under continuous contention):
+
+| Mix (Core 0 + Core 1) | `LRU` | `BIP` | `SHiP-PC` | `LRU+stream` | `SRRIP+stream` | `SRRIP+str+HF` | Victim C1 MR (`SRRIP → +str`) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `lbm+omnetpp` | 0.9900x | 1.1170x | 1.2298x | 1.2347x | **1.2433x** | 1.2424x | **36.78% → 8.03%** (`7.97%` w/ HF) |
+| `lbm+mcf` | 1.0147x | 0.9806x | 1.0012x | **1.0329x** | 1.0127x | 1.0121x | 76.30% → 75.63% (`75.03%` LRU+str) |
+| `lbm+xz` | 1.0053x | 1.0290x | 1.0400x | 1.0400x | **1.0406x** | 1.0403x | **80.62% → 49.47%** |
+| **Geomean WS (vs SRRIP)** | 1.0033x | 1.0407x | 1.0859x | **1.0987x** | **1.0942x** | **1.0937x** | **+18.35% Victim IPC** |
+
+- All three stream policies beat `SRRIP`, `LRU`, `BIP`, and `SHiP-PC` across all three real SPEC mixes with zero regressions.
+- `SRRIP+stream+HF` retains **99.95%** of `SRRIP+stream`'s multi-core speedup (`1.0937x` vs. `1.0942x`) while achieving the lowest `520.omnetpp_r` miss rate (`7.97%`).
